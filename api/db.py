@@ -9,11 +9,13 @@ def db():
     return psycopg.connect(row_factory=dict_row)
 
 
-def create_app(title, schema):
+def create_app(title, schema, *, seed=None):
     @asynccontextmanager
     async def lifespan(app):
         with db() as connection:
             connection.execute(schema)
+            if seed is not None:
+                seed(connection)
         yield
 
     app = FastAPI(title=title, lifespan=lifespan, docs_url="/api/docs",

@@ -3,22 +3,22 @@ from typing import Annotated, Literal
 from uuid import UUID, uuid4
 
 from fastapi import HTTPException
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, field_validator
 from psycopg.types.json import Jsonb
 
 from db import create_app, db
-from questions import deck
+from questions import QUESTION_SCHEMA, QUESTIONS_PER_MATCH, THEMES, deck, seed_questions
 
 TIME_LIMIT = timedelta(seconds=20)
 POINTS = 100
-app = create_app("Split Spark", """
+app = create_app("Split Spark", QUESTION_SCHEMA + """
     CREATE TABLE IF NOT EXISTS matches (
         id uuid PRIMARY KEY,
         state jsonb NOT NULL,
         finished_at timestamptz
     );
     CREATE INDEX IF NOT EXISTS matches_finished_idx ON matches (finished_at DESC) WHERE finished_at IS NOT NULL;
-""")
+""", seed=seed_questions)
 
 
 class Input(BaseModel):
@@ -31,12 +31,18 @@ Name = Annotated[str, Field(min_length=1, max_length=24)]
 class MatchInput(Input):
     left: Name
     right: Name
-    category: Literal["mixed", "world", "science", "culture"] = "mixed"
-    rounds: Literal[4, 6, 8] = 6
+    categories: list[str] = Field(default_factory=lambda: list(THEMES), min_length=2, max_length=len(THEMES))
+
+    @field_validator("categories")
+    @classmethod
+    def validate_categories(cls, categories):
+        if len(set(categories)) != len(categories) or any(category not in THEMES for category in categories):
+            raise ValueError("Выберите разные темы из списка")
+        return categories
 
 
 class RoundInput(Input):
-    round: int = Field(ge=1, le=8)
+    round: int = Field(ge=1, le=QUESTIONS_PER_MATCH, strict=True)
 
 
 class AnswerInput(RoundInput):
@@ -98,16 +104,30 @@ def view_match(match_id, state, now):
     }
 
 
+@app.get("/api/quiz")
+def quiz_settings():
+    with db() as connection:
+        counts = {
+            row["category"]: row["total"]
+            for row in connection.execute("SELECT category, count(*) AS total FROM questions GROUP BY category")
+        }
+    return {
+        "questions_per_match": QUESTIONS_PER_MATCH,
+        "categories": [{"id": key, "name": label, "count": counts.get(key, 0)} for key, label in THEMES.items()],
+    }
+
+
 @app.post("/api/matches", status_code=201)
 def start(payload: MatchInput):
     match_id = uuid4()
-    now = utcnow()
-    state = {
-        "names": {"left": payload.left, "right": payload.right}, "scores": {"left": 0, "right": 0},
-        "answers": {"left": None, "right": None}, "phase": "playing", "round": 1, "version": 1,
-        "deck": deck(payload.category, payload.rounds), "deadline": (now + TIME_LIMIT).isoformat(),
-    }
     with db() as connection:
+        questions = deck(connection, payload.categories)
+        now = utcnow()
+        state = {
+            "names": {"left": payload.left, "right": payload.right}, "scores": {"left": 0, "right": 0},
+            "answers": {"left": None, "right": None}, "phase": "playing", "round": 1, "version": 1,
+            "deck": questions, "deadline": (now + TIME_LIMIT).isoformat(),
+        }
         connection.execute("INSERT INTO matches (id, state) VALUES (%s, %s)", (match_id, Jsonb(state)))
     return view_match(match_id, state, now)
 

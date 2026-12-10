@@ -3,7 +3,7 @@ import { createRoot } from "react-dom/client";
 import { api } from "./api";
 import "./style.css";
 
-const categories = {mixed:"Все темы", world:"География", science:"Наука", culture:"Культура"};
+const legacyCategories = {world:"География", science:"Наука", culture:"Культура"};
 const sideKeys = {left:["Q","W","E","R"],right:["U","I","O","P"]};
 const sides = ["left","right"];
 
@@ -36,6 +36,9 @@ function App() {
   const [busy,setBusy] = useState(false);
   const [error,setError] = useState("");
   const [history,setHistory] = useState([]);
+  const [settings,setSettings] = useState(null);
+  const [selected,setSelected] = useState([]);
+  const topics = settings?.categories ?? [];
   const [loading,setLoading] = useState(true);
   const pendingRef = useRef({});
   const [,invalidate] = useState(0);
@@ -49,6 +52,12 @@ function App() {
     setRemaining(data.phase === "playing" ? Math.max(0, Math.ceil((data.endsAt-performance.now())/1000)) : 0);
     setMatch(data);
     sessionStorage.setItem("split-spark-match", data.id);
+  },[]);
+  useEffect(()=>{
+    api("/quiz").then(data=>{
+      setSettings(data);
+      setSelected(data.categories.map(topic=>topic.id));
+    }).catch(e=>setError(e.message));
   },[]);
   useEffect(()=>{
     const id = sessionStorage.getItem("split-spark-match");
@@ -112,13 +121,16 @@ function App() {
     event.preventDefault();
     const values = Object.fromEntries(new FormData(event.currentTarget));
     setBusy(true);setError("");
-    try {accept(await api("/matches","POST",{...values,rounds:Number(values.rounds)}));}
+    try {accept(await api("/matches","POST",{...values,categories:selected}));}
     catch(e) {setError(e.message);} finally {setBusy(false);}
   }
   async function next() {
     setBusy(true);setError("");
     try {accept(await api("/matches/"+match.id+"/next","POST",{round:match.round}));}
     catch(e) {setError(e.message);} finally {setBusy(false);}
+  }
+  function toggleTopic(id) {
+    setSelected(current=>current.includes(id) ? current.filter(topic=>topic!==id) : [...current,id]);
   }
   function reset() {
     matchRef.current=null;setMatch(null);sessionStorage.removeItem("split-spark-match");
@@ -133,11 +145,15 @@ function App() {
           <label>Игрок слева · Q W E R<input name="left" maxLength={24} required defaultValue="Игрок 1"/></label>
           <label>Игрок справа · U I O P<input name="right" maxLength={24} required defaultValue="Игрок 2"/></label>
         </div>
-        <div className="row">
-          <label>Тема<select name="category">{Object.entries(categories).map(([key,title])=><option key={key} value={key}>{title}</option>)}</select></label>
-          <label>Количество раундов<select name="rounds" defaultValue="6">{[4,6,8].map(n=><option key={n}>{n}</option>)}</select></label>
-        </div>
-        <button disabled={busy}>Начать матч</button>
+        <fieldset className="topics">
+          <legend>Темы матча</legend>
+          {topics.map(topic=><label key={topic.id}>
+            <input type="checkbox" checked={selected.includes(topic.id)} onChange={()=>toggleTopic(topic.id)}/>
+            {topic.name}
+          </label>)}
+        </fieldset>
+        <p>{settings ? settings.questions_per_match+" вопросов на матч. Выберите от двух тем." : "Загружаем темы…"}</p>
+        <button disabled={busy || selected.length<2}>Начать матч</button>
       </form>
     </section> : match.phase==="finished" ? <section className="panel result">
       <h2>{winner(match.names,match.scores)}</h2>
@@ -145,7 +161,7 @@ function App() {
       <button onClick={reset}>Сыграть ещё</button>
     </section> : <>
       <section className="prompt">
-        <p>Раунд {match.round} из {match.total} · {categories[match.question.category]}</p>
+        <p>Раунд {match.round} из {match.total} · {topics.find(topic=>topic.id===match.question.category)?.name || legacyCategories[match.question.category]}</p>
         <h2>{match.question.prompt}</h2>
         {match.phase==="playing" && <><p>{remaining} с</p><progress className="clock" max="20" value={remaining} aria-label="Оставшееся время"/></>}
       </section>
