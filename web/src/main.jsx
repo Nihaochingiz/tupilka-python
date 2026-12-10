@@ -41,6 +41,7 @@ function App() {
   const topics = settings?.categories ?? [];
   const [loading,setLoading] = useState(true);
   const pendingRef = useRef({});
+  const advancing = useRef(false);
   const [,invalidate] = useState(0);
   const accept = useCallback(data=>{
     const current = matchRef.current;
@@ -102,10 +103,26 @@ function App() {
     finally {delete pendingRef.current[side];invalidate(value=>value+1);}
   },[accept]);
 
+  const next = useCallback(async () => {
+    const current = matchRef.current;
+    if (current?.phase !== "review" || advancing.current) return;
+    advancing.current = true;
+    setBusy(true);setError("");
+    try {accept(await api("/matches/"+current.id+"/next","POST",{round:current.round}));}
+    catch(e) {setError(e.message);}
+    finally {advancing.current = false;setBusy(false);}
+  },[accept]);
+
   useEffect(()=>{
     function onKey(event) {
-      if(event.repeat || event.altKey || event.ctrlKey || event.metaKey ||
-        event.target.closest("input,select,textarea,[contenteditable=true]")) return;
+      if (event.altKey || event.ctrlKey || event.metaKey ||
+          event.target.closest("input,select,textarea,[contenteditable=true]")) return;
+      if (matchRef.current?.phase === "review" && (event.key === "Enter" || event.code === "Space")) {
+        event.preventDefault();
+        if (!event.repeat) next();
+        return;
+      }
+      if (event.repeat) return;
       const key = event.code.replace(/^Key/,"");
       const side=sides.find(player=>sideKeys[player].includes(key));
       if(side && matchRef.current?.phase==="playing") {
@@ -115,18 +132,13 @@ function App() {
     }
     window.addEventListener("keydown",onKey);
     return ()=>window.removeEventListener("keydown",onKey);
-  },[answer]);
+  },[answer,next]);
 
   async function start(event) {
     event.preventDefault();
     const values = Object.fromEntries(new FormData(event.currentTarget));
     setBusy(true);setError("");
     try {accept(await api("/matches","POST",{...values,categories:selected}));}
-    catch(e) {setError(e.message);} finally {setBusy(false);}
-  }
-  async function next() {
-    setBusy(true);setError("");
-    try {accept(await api("/matches/"+match.id+"/next","POST",{round:match.round}));}
     catch(e) {setError(e.message);} finally {setBusy(false);}
   }
   function toggleTopic(id) {
@@ -166,7 +178,7 @@ function App() {
         {match.phase==="playing" && <><p>{remaining} с</p><progress className="clock" max="20" value={remaining} aria-label="Оставшееся время"/></>}
       </section>
       <div className="arena">{sides.map(side=><Player key={side} side={side} match={match} pending={pendingRef.current[side]} onAnswer={answer}/>)}</div>
-      {match.phase==="review" && <button className="next" disabled={busy} onClick={next}>
+      {match.phase==="review" && <button className="next" disabled={busy} onClick={next} aria-keyshortcuts="Enter Space">
         {match.round===match.total ? "Итоги матча" : "Следующий раунд"}
       </button>}
     </>}
