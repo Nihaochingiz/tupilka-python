@@ -70,10 +70,7 @@ function App() {
     sessionStorage.setItem("split-spark-match", data.id);
   },[]);
   useEffect(()=>{
-    api("/quiz").then(data=>{
-      setSettings(data);
-      setSelected(data.categories.map(topic=>topic.id));
-    }).catch(e=>setError(e.message));
+    api("/quiz").then(setSettings).catch(e=>setError(e.message));
   },[]);
   useEffect(()=>{
     const id = sessionStorage.getItem("split-spark-match");
@@ -184,7 +181,7 @@ function App() {
         <label>Время на ответ, секунды<input name="seconds" type="number" min="5" max="180" required defaultValue="20"/></label>
         <fieldset className="topics">
           <legend>Темы матча</legend>
-          <p className="topics-hint">Можно отметить несколько тем для одного матча.</p>
+          <p className="topics-hint">Отметьте темы для матча. В выбранных темах суммарно должно быть хотя бы 30 вопросов.</p>
           {topics.map(topic=><label key={topic.id}>
             <input type="checkbox" checked={selected.includes(topic.id)} onChange={()=>toggleTopic(topic.id)}/>
             {topic.name} · {topic.count}
