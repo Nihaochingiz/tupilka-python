@@ -3,7 +3,7 @@ from typing import Annotated, Literal
 from uuid import UUID, uuid4
 
 from fastapi import HTTPException
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, model_validator
 from psycopg.types.json import Jsonb
 from fastapi.responses import PlainTextResponse
 
@@ -13,6 +13,8 @@ from question_input import QuestionInput, ImportInput, save_questions, parse_tsv
 
 DEFAULT_SECONDS = 20
 POINTS = 100
+PLAYER_SLOTS = ("left", "right", "third", "fourth")
+Slot = Literal["left", "right", "third", "fourth"]
 app = create_app("Tupilka", QUESTION_SCHEMA + """
     CREATE TABLE IF NOT EXISTS matches (
         id uuid PRIMARY KEY,
@@ -31,12 +33,22 @@ Name = Annotated[str, Field(min_length=1, max_length=24)]
 
 
 class MatchInput(Input):
-    left: Name
-    right: Name
+    players: list[Name] | None = Field(default=None, min_length=1, max_length=4)
+    left: Name | None = None
+    right: Name | None = None
     categories: list[Annotated[str, Field(min_length=1, max_length=60)]] = Field(
         default_factory=lambda: list(THEMES), min_length=1, max_length=200,
     )
     seconds: int = Field(default=DEFAULT_SECONDS, ge=5, le=180, strict=True)
+
+
+    @model_validator(mode="after")
+    def select_names(self):
+        if self.players is None and self.left is not None and self.right is not None:
+            self.players = [self.left, self.right]
+        elif self.players is None or self.left is not None or self.right is not None:
+            raise ValueError("Укажите от одного до четырёх игроков")
+        return self
 
 
 class RoundInput(Input):
@@ -44,7 +56,7 @@ class RoundInput(Input):
 
 
 class AnswerInput(RoundInput):
-    player: Literal["left", "right"]
+    player: Slot
     choice: int = Field(ge=0, le=3, strict=True)
 
 
@@ -136,9 +148,10 @@ def start(payload: MatchInput):
     with db() as connection:
         questions = deck(connection, list(dict.fromkeys(payload.categories)))
         now = utcnow()
+        names = dict(zip(PLAYER_SLOTS, payload.players))
         state = {
-            "names": {"left": payload.left, "right": payload.right}, "scores": {"left": 0, "right": 0},
-            "answers": {"left": None, "right": None}, "phase": "playing", "round": 1, "version": 1,
+            "names": names, "scores": dict.fromkeys(names, 0), "answers": dict.fromkeys(names),
+            "phase": "playing", "round": 1, "version": 1,
             "deck": questions, "seconds": payload.seconds,
             "deadline": (now + timedelta(seconds=payload.seconds)).isoformat(),
         }
@@ -162,6 +175,8 @@ def answer(match_id: UUID, payload: AnswerInput):
         now = utcnow()
         if state["round"] != payload.round:
             raise HTTPException(409, "Раунд уже сменился")
+        if payload.player not in state["names"]:
+            raise HTTPException(422, "Этот игрок не участвует в матче")
         expire(connection, match_id, state, now)
         if state["phase"] == "playing" and state["answers"][payload.player] is None:
             state["answers"][payload.player] = payload.choice
@@ -181,7 +196,7 @@ def advance(match_id: UUID, payload: RoundInput):
                 state["phase"] = "finished"
             else:
                 state["round"] += 1
-                state["answers"] = {"left": None, "right": None}
+                state["answers"] = dict.fromkeys(state["names"])
                 state["deadline"] = (now + timedelta(seconds=state.get("seconds", DEFAULT_SECONDS))).isoformat()
                 state["phase"] = "playing"
             persist(connection, match_id, state)

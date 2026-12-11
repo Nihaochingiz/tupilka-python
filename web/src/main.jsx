@@ -5,12 +5,22 @@ import { QuestionEditor } from "./QuestionEditor";
 import "./style.css";
 
 const legacyCategories = {world:"География", science:"Наука", culture:"Культура"};
-const sideKeys = {left:["Q","W","E","R"],right:["U","I","O","P"]};
-const sides = ["left","right"];
+const layouts = {
+  left: [["KeyQ","Q"],["KeyW","W"],["KeyE","E"],["KeyR","R"]],
+  right: [["KeyU","U"],["KeyI","I"],["KeyO","O"],["KeyP","P"]],
+  third: [["KeyA","A"],["KeyS","S"],["KeyD","D"],["KeyF","F"]],
+  fourth: [["KeyJ","J"],["KeyK","K"],["KeyL","L"],["Semicolon",";"]],
+};
+const slots = Object.keys(layouts);
+const activeSlots = names => slots.filter(side=>Object.hasOwn(names,side));
+const scoreLine = (names,scores) => activeSlots(names).map(side=>names[side]+" · "+scores[side]).join("  |  ");
 
 function winner(names,scores) {
-  if(scores.left===scores.right) return "Ничья";
-  return "Победитель — " + names[scores.left>scores.right ? "left" : "right"];
+  const sides = activeSlots(names);
+  if (sides.length===1) return "Ваш результат";
+  const highest = Math.max(...sides.map(side=>scores[side]));
+  const leaders = sides.filter(side=>scores[side]===highest);
+  return leaders.length===1 ? "Победитель — "+names[leaders[0]] : "Ничья · "+leaders.map(side=>names[side]).join(", ");
 }
 
 function Player({side,match,pending,onAnswer}) {
@@ -19,12 +29,12 @@ function Player({side,match,pending,onAnswer}) {
   const status = match.phase==="review"
     ? answers[side]===null ? "Время вышло" : answers[side]===question.correct ? "Верно · +100" : "Неверно"
     : answered[side] ? "Ответ принят" : pending ? "Отправляем ответ…" : "Выбирайте ответ";
-  return <section className={"panel player "+side} aria-label={side==="left"?"Левый игрок":"Правый игрок"}>
+  return <section className={"panel player "+side} aria-label={"Игрок "+(slots.indexOf(side)+1)}>
     <h2>{names[side]}</h2><div className="score">{scores[side]} очков</div><p aria-live="polite">{status}</p>
     {question.choices.map((choice,index)=>{
       const feedback = question.correct===index ? " correct" : answers?.[side]===index ? " wrong" : "";
       return <button key={index} className={"choice"+feedback} disabled={locked} onClick={()=>onAnswer(side,index)}>
-        <kbd>{sideKeys[side][index]}</kbd>{choice}
+        <kbd>{layouts[side][index][1]}</kbd>{choice}
       </button>;
     })}
   </section>;
@@ -32,6 +42,8 @@ function Player({side,match,pending,onAnswer}) {
 
 function App() {
   const [match,setMatch] = useState(null);
+  const [playerCount,setPlayerCount] = useState(2);
+  const [playerNames,setPlayerNames] = useState(slots.map((_,index)=>"Игрок "+(index+1)));
   const matchRef = useRef(null);
   const [remaining,setRemaining] = useState(0);
   const [busy,setBusy] = useState(false);
@@ -126,11 +138,12 @@ function App() {
         return;
       }
       if (event.repeat) return;
-      const key = event.code.replace(/^Key/,"");
-      const side=sides.find(player=>sideKeys[player].includes(key));
-      if(side && matchRef.current?.phase==="playing") {
+      const current = matchRef.current;
+      if (current?.phase !== "playing") return;
+      const side = activeSlots(current.names).find(player=>layouts[player].some(([code])=>code===event.code));
+      if(side) {
         event.preventDefault();
-        answer(side,sideKeys[side].indexOf(key));
+        answer(side,layouts[side].findIndex(([code])=>code===event.code));
       }
     }
     window.addEventListener("keydown",onKey);
@@ -141,7 +154,7 @@ function App() {
     event.preventDefault();
     const values = Object.fromEntries(new FormData(event.currentTarget));
     setBusy(true);setError("");
-    try {accept(await api("/matches","POST",{...values,seconds:Number(values.seconds),categories:selected}));}
+    try {accept(await api("/matches","POST",{players:playerNames.slice(0,playerCount),seconds:Number(values.seconds),categories:selected}));}
     catch(e) {setError(e.message);} finally {setBusy(false);}
   }
   function toggleTopic(id) {
@@ -151,14 +164,22 @@ function App() {
     matchRef.current=null;setMatch(null);sessionStorage.removeItem("split-spark-match");
   }
   return <main>
-    <header><h1>Tupilka</h1><p>Викторина для двоих на одном экране</p></header>
+    <header><h1>Tupilka</h1><p>Викторина для одного–четырёх игроков на одном экране</p></header>
     {error && <p className="error" role="alert">{error}</p>}
     {loading ? <p>Проверяем текущий матч…</p> : !match ? <section className="panel setup">
       <h2>Новый матч</h2>
       <form onSubmit={start}>
+        <label>Количество игроков<select value={playerCount} onChange={event=>setPlayerCount(Number(event.target.value))}>
+          {[1,2,3,4].map(count=><option key={count} value={count}>{count}</option>)}
+        </select></label>
         <div className="row names">
-          <label>Игрок слева · Q W E R<input name="left" maxLength={24} required defaultValue="Игрок 1"/></label>
-          <label>Игрок справа · U I O P<input name="right" maxLength={24} required defaultValue="Игрок 2"/></label>
+          {slots.slice(0,playerCount).map((side,index)=><label key={side}>
+            Игрок {index+1} · {layouts[side].map(([,key])=>key).join(" ")}
+            <input name={side} maxLength={24} required value={playerNames[index]} onChange={event=>{
+              const name = event.target.value;
+              setPlayerNames(current=>current.map((old,position)=>index===position?name:old));
+            }}/>
+          </label>)}
         </div>
         <label>Время на ответ, секунды<input name="seconds" type="number" min="5" max="180" required defaultValue="20"/></label>
         <fieldset className="topics">
@@ -173,7 +194,7 @@ function App() {
       </form>
     </section> : match.phase==="finished" ? <section className="panel result">
       <h2>{winner(match.names,match.scores)}</h2>
-      <p>{match.names.left} · {match.scores.left} — {match.scores.right} · {match.names.right}</p>
+      <p>{scoreLine(match.names,match.scores)}</p>
       <button onClick={reset}>Сыграть ещё</button>
     </section> : <>
       <section className="prompt">
@@ -181,7 +202,7 @@ function App() {
         <h2>{match.question.prompt}</h2>
         {match.phase==="playing" && <><p>{remaining} с</p><progress className="clock" max={match.seconds} value={remaining} aria-label="Оставшееся время"/></>}
       </section>
-      <div className="arena">{sides.map(side=><Player key={side} side={side} match={match} pending={pendingRef.current[side]} onAnswer={answer}/>)}</div>
+      <div className="arena" data-players={activeSlots(match.names).length}>{activeSlots(match.names).map(side=><Player key={side} side={side} match={match} pending={pendingRef.current[side]} onAnswer={answer}/>)}</div>
       {match.phase==="review" && <button className="next" disabled={busy} onClick={next} aria-keyshortcuts="Enter Space">
         {match.round===match.total ? "Итоги матча" : "Следующий раунд"}
       </button>}
@@ -189,7 +210,7 @@ function App() {
     {!loading && !match && <QuestionEditor topics={topics} onSaved={refreshTopics}/>}
     {(!match || match.phase==="finished") && history.length>0 && <section className="panel history">
       <h2>Недавние матчи</h2>
-      <ul>{history.map(row=><li key={row.id}>{row.names.left} · {row.scores.left} — {row.scores.right} · {row.names.right}</li>)}</ul>
+      <ul>{history.map(row=><li key={row.id}>{scoreLine(row.names,row.scores)}</li>)}</ul>
     </section>}
   </main>;
 }
