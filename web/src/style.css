@@ -163,3 +163,5 @@ summary { cursor: pointer; color: var(--accent); font-weight: 700; }
 @media (max-width: 860px) {
   .arena[data-players="3"], .arena[data-players="4"] { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
+
+.topics-hint { grid-column: 1 / -1; margin: 0 0 .25rem; }

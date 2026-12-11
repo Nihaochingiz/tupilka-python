@@ -184,6 +184,7 @@ function App() {
         <label>Время на ответ, секунды<input name="seconds" type="number" min="5" max="180" required defaultValue="20"/></label>
         <fieldset className="topics">
           <legend>Темы матча</legend>
+          <p className="topics-hint">Можно отметить несколько тем для одного матча.</p>
           {topics.map(topic=><label key={topic.id}>
             <input type="checkbox" checked={selected.includes(topic.id)} onChange={()=>toggleTopic(topic.id)}/>
             {topic.name} · {topic.count}
