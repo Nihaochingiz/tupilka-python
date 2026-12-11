@@ -3,15 +3,17 @@ from typing import Annotated, Literal
 from uuid import UUID, uuid4
 
 from fastapi import HTTPException
-from pydantic import BaseModel, ConfigDict, Field, field_validator
+from pydantic import BaseModel, ConfigDict, Field
 from psycopg.types.json import Jsonb
+from fastapi.responses import PlainTextResponse
 
 from db import create_app, db
 from questions import QUESTION_SCHEMA, QUESTIONS_PER_MATCH, THEMES, deck, seed_questions
+from question_input import QuestionInput, ImportInput, save_questions, parse_tsv, TEMPLATE
 
-TIME_LIMIT = timedelta(seconds=20)
+DEFAULT_SECONDS = 20
 POINTS = 100
-app = create_app("Split Spark", QUESTION_SCHEMA + """
+app = create_app("Tupilka", QUESTION_SCHEMA + """
     CREATE TABLE IF NOT EXISTS matches (
         id uuid PRIMARY KEY,
         state jsonb NOT NULL,
@@ -31,14 +33,10 @@ Name = Annotated[str, Field(min_length=1, max_length=24)]
 class MatchInput(Input):
     left: Name
     right: Name
-    categories: list[str] = Field(default_factory=lambda: list(THEMES), min_length=2, max_length=len(THEMES))
-
-    @field_validator("categories")
-    @classmethod
-    def validate_categories(cls, categories):
-        if len(set(categories)) != len(categories) or any(category not in THEMES for category in categories):
-            raise ValueError("Выберите разные темы из списка")
-        return categories
+    categories: list[Annotated[str, Field(min_length=1, max_length=60)]] = Field(
+        default_factory=lambda: list(THEMES), min_length=1, max_length=200,
+    )
+    seconds: int = Field(default=DEFAULT_SECONDS, ge=5, le=180, strict=True)
 
 
 class RoundInput(Input):
@@ -96,7 +94,7 @@ def view_match(match_id, state, now):
     remaining = max(0, int((datetime.fromisoformat(state["deadline"]) - now).total_seconds() * 1000))
     return {
         "id": match_id, "version": state["version"], "phase": phase, "round": state["round"],
-        "total": len(state["deck"]), "names": state["names"], "scores": state["scores"],
+        "total": len(state["deck"]), "seconds": state.get("seconds", DEFAULT_SECONDS), "names": state["names"], "scores": state["scores"],
         "question": visible,
         "answered": {side: choice is not None for side, choice in state["answers"].items()},
         "answers": state["answers"] if phase != "playing" else None,
@@ -113,20 +111,36 @@ def quiz_settings():
         }
     return {
         "questions_per_match": QUESTIONS_PER_MATCH,
-        "categories": [{"id": key, "name": label, "count": counts.get(key, 0)} for key, label in THEMES.items()],
+        "categories": [{"id": key, "name": THEMES.get(key, key), "count": count} for key, count in sorted(counts.items())],
     }
+
+
+@app.get("/api/question-template", response_class=PlainTextResponse)
+def question_template():
+    return PlainTextResponse(TEMPLATE, headers={"Content-Disposition": "attachment; filename=questions.tsv"})
+
+
+@app.post("/api/questions", status_code=201)
+def add_question(question: QuestionInput):
+    return {"added": save_questions([question])}
+
+
+@app.post("/api/questions/import", status_code=201)
+def import_questions(payload: ImportInput):
+    return {"added": save_questions(parse_tsv(payload.text))}
 
 
 @app.post("/api/matches", status_code=201)
 def start(payload: MatchInput):
     match_id = uuid4()
     with db() as connection:
-        questions = deck(connection, payload.categories)
+        questions = deck(connection, list(dict.fromkeys(payload.categories)))
         now = utcnow()
         state = {
             "names": {"left": payload.left, "right": payload.right}, "scores": {"left": 0, "right": 0},
             "answers": {"left": None, "right": None}, "phase": "playing", "round": 1, "version": 1,
-            "deck": questions, "deadline": (now + TIME_LIMIT).isoformat(),
+            "deck": questions, "seconds": payload.seconds,
+            "deadline": (now + timedelta(seconds=payload.seconds)).isoformat(),
         }
         connection.execute("INSERT INTO matches (id, state) VALUES (%s, %s)", (match_id, Jsonb(state)))
     return view_match(match_id, state, now)
@@ -168,7 +182,7 @@ def advance(match_id: UUID, payload: RoundInput):
             else:
                 state["round"] += 1
                 state["answers"] = {"left": None, "right": None}
-                state["deadline"] = (now + TIME_LIMIT).isoformat()
+                state["deadline"] = (now + timedelta(seconds=state.get("seconds", DEFAULT_SECONDS))).isoformat()
                 state["phase"] = "playing"
             persist(connection, match_id, state)
     return view_match(match_id, state, now)

@@ -157,21 +157,29 @@ def seed_questions(connection):
 
 
 def deck(connection, categories):
-    themes = list(categories)
-    shuffle(themes)
-    per_theme, remainder = divmod(QUESTIONS_PER_MATCH, len(themes))
+    rows = connection.execute(
+        "SELECT category, prompt, choices FROM questions WHERE category = ANY(%s) ORDER BY random()",
+        (categories,),
+    ).fetchall()
+    pools = {category: [] for category in categories}
+    for row in rows:
+        pools[row["category"]].append(row)
+    if any(not pool for pool in pools.values()):
+        raise HTTPException(422, "Выберите существующие темы")
+    if len(rows) < QUESTIONS_PER_MATCH:
+        raise HTTPException(422, "В выбранных темах нужно не менее 30 вопросов")
+
     result = []
-    for index, category in enumerate(themes):
-        count = per_theme + (index < remainder)
-        rows = connection.execute(
-            "SELECT prompt, choices FROM questions WHERE category = %s ORDER BY random() LIMIT %s",
-            (category, count),
-        ).fetchall()
-        if len(rows) < count:
-            raise HTTPException(409, "Выберите несколько тем, чтобы набрать 30 вопросов")
-        for row in rows:
+    while len(result) < QUESTIONS_PER_MATCH:
+        shuffle(categories)
+        for category in categories:
+            if not pools[category]:
+                continue
+            row = pools[category].pop()
             choices = sample(row["choices"], 4)
             result.append({"category": category, "prompt": row["prompt"], "choices": choices,
                            "correct": choices.index(row["choices"][0])})
+            if len(result) == QUESTIONS_PER_MATCH:
+                break
     shuffle(result)
     return result

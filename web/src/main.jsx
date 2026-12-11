@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useRef, useState } from "react";
 import { createRoot } from "react-dom/client";
 import { api } from "./api";
+import { QuestionEditor } from "./QuestionEditor";
 import "./style.css";
 
 const legacyCategories = {world:"География", science:"Наука", culture:"Культура"};
@@ -39,6 +40,8 @@ function App() {
   const [settings,setSettings] = useState(null);
   const [selected,setSelected] = useState([]);
   const topics = settings?.categories ?? [];
+  const questionCount = topics.reduce((sum, topic) => sum + (selected.includes(topic.id) ? topic.count : 0), 0);
+  const refreshTopics = () => api("/quiz").then(setSettings);
   const [loading,setLoading] = useState(true);
   const pendingRef = useRef({});
   const advancing = useRef(false);
@@ -138,7 +141,7 @@ function App() {
     event.preventDefault();
     const values = Object.fromEntries(new FormData(event.currentTarget));
     setBusy(true);setError("");
-    try {accept(await api("/matches","POST",{...values,categories:selected}));}
+    try {accept(await api("/matches","POST",{...values,seconds:Number(values.seconds),categories:selected}));}
     catch(e) {setError(e.message);} finally {setBusy(false);}
   }
   function toggleTopic(id) {
@@ -148,7 +151,7 @@ function App() {
     matchRef.current=null;setMatch(null);sessionStorage.removeItem("split-spark-match");
   }
   return <main>
-    <header><h1>Split Spark</h1><p>Викторина для двоих на одном экране</p></header>
+    <header><h1>Tupilka</h1><p>Викторина для двоих на одном экране</p></header>
     {error && <p className="error" role="alert">{error}</p>}
     {loading ? <p>Проверяем текущий матч…</p> : !match ? <section className="panel setup">
       <h2>Новый матч</h2>
@@ -157,15 +160,16 @@ function App() {
           <label>Игрок слева · Q W E R<input name="left" maxLength={24} required defaultValue="Игрок 1"/></label>
           <label>Игрок справа · U I O P<input name="right" maxLength={24} required defaultValue="Игрок 2"/></label>
         </div>
+        <label>Время на ответ, секунды<input name="seconds" type="number" min="5" max="180" required defaultValue="20"/></label>
         <fieldset className="topics">
           <legend>Темы матча</legend>
           {topics.map(topic=><label key={topic.id}>
             <input type="checkbox" checked={selected.includes(topic.id)} onChange={()=>toggleTopic(topic.id)}/>
-            {topic.name}
+            {topic.name} · {topic.count}
           </label>)}
         </fieldset>
-        <p>{settings ? settings.questions_per_match+" вопросов на матч. Выберите от двух тем." : "Загружаем темы…"}</p>
-        <button disabled={busy || selected.length<2}>Начать матч</button>
+        <p>{settings ? settings.questions_per_match+" вопросов на матч · доступно "+questionCount : "Загружаем темы…"}</p>
+        <button disabled={busy || !settings || questionCount<settings.questions_per_match}>Начать матч</button>
       </form>
     </section> : match.phase==="finished" ? <section className="panel result">
       <h2>{winner(match.names,match.scores)}</h2>
@@ -173,15 +177,16 @@ function App() {
       <button onClick={reset}>Сыграть ещё</button>
     </section> : <>
       <section className="prompt">
-        <p>Раунд {match.round} из {match.total} · {topics.find(topic=>topic.id===match.question.category)?.name || legacyCategories[match.question.category]}</p>
+        <p>Раунд {match.round} из {match.total} · {topics.find(topic=>topic.id===match.question.category)?.name || legacyCategories[match.question.category] || match.question.category}</p>
         <h2>{match.question.prompt}</h2>
-        {match.phase==="playing" && <><p>{remaining} с</p><progress className="clock" max="20" value={remaining} aria-label="Оставшееся время"/></>}
+        {match.phase==="playing" && <><p>{remaining} с</p><progress className="clock" max={match.seconds} value={remaining} aria-label="Оставшееся время"/></>}
       </section>
       <div className="arena">{sides.map(side=><Player key={side} side={side} match={match} pending={pendingRef.current[side]} onAnswer={answer}/>)}</div>
       {match.phase==="review" && <button className="next" disabled={busy} onClick={next} aria-keyshortcuts="Enter Space">
         {match.round===match.total ? "Итоги матча" : "Следующий раунд"}
       </button>}
     </>}
+    {!loading && !match && <QuestionEditor topics={topics} onSaved={refreshTopics}/>}
     {(!match || match.phase==="finished") && history.length>0 && <section className="panel history">
       <h2>Недавние матчи</h2>
       <ul>{history.map(row=><li key={row.id}>{row.names.left} · {row.scores.left} — {row.scores.right} · {row.names.right}</li>)}</ul>

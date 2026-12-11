@@ -151,3 +151,6 @@ kbd { padding: 0 .34rem; border-radius: .3rem; background: #fff; color: var(--pl
   .player { padding: .55rem; }
   .player h2 { font-size: 1.05rem; }
 }
+
+summary { cursor: pointer; color: var(--accent); font-weight: 700; }
+.editor-grid { margin-top: 1rem; }
