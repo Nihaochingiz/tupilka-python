@@ -140,7 +140,10 @@ dd { margin: 0 0 .65rem; overflow-wrap: anywhere; }
 .choice:hover:not(:disabled) { background: #fff; border-color: var(--player); }
 .choice:disabled { opacity: 1; color: var(--muted); }
 .choice.correct { border-color: #3b8c6b; background: #e6f7ed; color: #135b3a; }
-.choice.wrong { border-color: #bd5574; background: #fff0f3; color: #912842; }
+.choice.wrong { border-color: #8d1834; background: #a32143; color: #fff; }
+.wrong-status { color: #8d1834; font-weight: 750; }
+.answer-marker { font-weight: 800; }
+.gamepad-hint { text-align: center; font-size: .85rem; }
 kbd { padding: 0 .34rem; border-radius: .3rem; background: #fff; color: var(--player); font-size: .87rem; }
 .next { display: block; margin: 1.12rem auto; }
 .history { margin-top: 1.2rem; }

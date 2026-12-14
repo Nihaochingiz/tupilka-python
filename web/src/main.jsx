@@ -12,6 +12,7 @@ const layouts = {
   fourth: [["KeyJ","J"],["KeyK","K"],["KeyL","L"],["Semicolon",";"]],
 };
 const slots = Object.keys(layouts);
+const gamepadButtons = [0,1,2,3,9];
 const activeSlots = names => slots.filter(side=>Object.hasOwn(names,side));
 const scoreLine = (names,scores) => activeSlots(names).map(side=>names[side]+" · "+scores[side]).join("  |  ");
 
@@ -26,15 +27,19 @@ function winner(names,scores) {
 function Player({side,match,pending,onAnswer}) {
   const {question, names, scores, answers, answered} = match;
   const locked = answered[side] || pending || match.phase!=="playing";
+  const incorrect = match.phase==="review" && answers[side]!==null && answers[side]!==question.correct;
   const status = match.phase==="review"
-    ? answers[side]===null ? "Время вышло" : answers[side]===question.correct ? "Верно · +100" : "Неверно"
+    ? answers[side]===null ? "Время вышло" : answers[side]===question.correct ? "Верно · +100" : "Неправильный ответ"
     : answered[side] ? "Ответ принят" : pending ? "Отправляем ответ…" : "Выбирайте ответ";
   return <section className={"panel player "+side} aria-label={"Игрок "+(slots.indexOf(side)+1)}>
-    <h2>{names[side]}</h2><div className="score">{scores[side]} очков</div><p aria-live="polite">{status}</p>
+    <h2>{names[side]}</h2><div className="score">{scores[side]} очков</div><p className={incorrect ? "answer-status wrong-status" : "answer-status"} aria-live="polite">{incorrect && "✕ "}{status}</p>
     {question.choices.map((choice,index)=>{
       const feedback = question.correct===index ? " correct" : answers?.[side]===index ? " wrong" : "";
       return <button key={index} className={"choice"+feedback} disabled={locked} onClick={()=>onAnswer(side,index)}>
-        <kbd>{layouts[side][index][1]}</kbd>{choice}
+        <kbd>{layouts[side][index][1]}</kbd>
+        <span>{feedback && <span className="answer-marker" aria-label={feedback===" wrong" ? "Неправильно" : "Правильно"}>
+          {feedback===" wrong" ? "✕ " : "✓ "}
+        </span>}{choice}</span>
       </button>;
     })}
   </section>;
@@ -147,6 +152,37 @@ function App() {
     return ()=>window.removeEventListener("keydown",onKey);
   },[answer,next]);
 
+  useEffect(()=>{
+    if (typeof navigator.getGamepads !== "function") return;
+    const previous = [];
+    let frame;
+    function poll() {
+      let pads;
+      try { pads = navigator.getGamepads(); }
+      catch { return; }
+      const current = matchRef.current;
+      const focused = document.hasFocus();
+      slots.forEach((side,index)=>{
+        const pad = pads[index];
+        const pressed = pad?.mapping==="standard"
+          ? gamepadButtons.map(button=>Boolean(pad.buttons[button]?.pressed))
+          : [];
+        const old = previous[index];
+        previous[index] = pressed;
+        if (!focused || !current?.names[side]) return;
+        const justPressed = button=>pressed[button] && !old?.[button];
+        if (current.phase==="review" && justPressed(4)) next();
+        if (current.phase==="playing") {
+          const choice = pressed.slice(0,4).findIndex((_,button)=>justPressed(button));
+          if (choice >= 0) answer(side,choice);
+        }
+      });
+      frame = requestAnimationFrame(poll);
+    }
+    frame = requestAnimationFrame(poll);
+    return ()=>cancelAnimationFrame(frame);
+  },[answer,next]);
+
   async function start(event) {
     event.preventDefault();
     const values = Object.fromEntries(new FormData(event.currentTarget));
@@ -200,6 +236,7 @@ function App() {
         <h2>{match.question.prompt}</h2>
         {match.phase==="playing" && <><p>{remaining} с</p><progress className="clock" max={match.seconds} value={remaining} aria-label="Оставшееся время"/></>}
       </section>
+      <p className="gamepad-hint">Xbox: A, B, X, Y — варианты по порядку. Start — дальше после показа ответов.</p>
       <div className="arena" data-players={activeSlots(match.names).length}>{activeSlots(match.names).map(side=><Player key={side} side={side} match={match} pending={pendingRef.current[side]} onAnswer={answer}/>)}</div>
       {match.phase==="review" && <button className="next" disabled={busy} onClick={next} aria-keyshortcuts="Enter Space">
         {match.round===match.total ? "Итоги матча" : "Следующий раунд"}
