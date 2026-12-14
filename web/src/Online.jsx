@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useRef, useState } from "react";
 import { api } from "./api";
+import { TopicPicker } from "./TopicPicker";
 
 const params = new URLSearchParams(location.search);
 const guestPage = location.pathname === "/join";
@@ -234,7 +235,7 @@ export function Online() {
             <button disabled={busy}>{guestPage ? "Войти" : "Создать комнату"}</button>
           </form>
         </section>)}
-    {room && !match && <div className="grid">
+    {room && !match && <div className="grid online-lobby">
       <section className="panel">
         <h2>Игроки · {room.players.length}/{room.capacity}</h2>
         <ol>{room.players.map(player=><li key={player.slot}>
@@ -261,14 +262,9 @@ export function Online() {
         <form onSubmit={event=>{event.preventDefault();mutate("start",{categories:selected,seconds:Number(seconds)});}}>
           <label>Время на ответ, секунды<input type="number" min="5" max="180" required value={seconds}
             onChange={event=>setSeconds(event.target.value)}/></label>
-          <fieldset className="topics">
-            <legend>Темы</legend>
-            {settings?.categories.map(topic=><label key={topic.id}>
-              <input type="checkbox" checked={selected.includes(topic.id)} onChange={()=>toggle(topic.id)}/>
-              {topic.name} · {topic.count}
-            </label>)}
-          </fieldset>
-          <p>Выбери темы, в которых суммарно не меньше {settings?.questions_per_match ?? 30} вопросов. Выбрано: {count}.</p>
+          <TopicPicker topics={settings?.categories ?? []} selected={selected} onToggle={toggle}
+            questionsPerMatch={settings?.questions_per_match}/>
+          <p>Выбрано вопросов: {count}.</p>
           <button disabled={busy || !settings || count<settings.questions_per_match || room.players.length<2}>Начать матч</button>
         </form>
       </section>}

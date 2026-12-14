@@ -3,6 +3,7 @@ import { createRoot } from "react-dom/client";
 import { api } from "./api";
 import { QuestionEditor } from "./QuestionEditor";
 import { Online } from "./Online";
+import { TopicPicker } from "./TopicPicker";
 import "./style.css";
 
 const legacyCategories = {world:"География", science:"Наука", culture:"Культура"};
@@ -216,14 +217,8 @@ function App() {
           </label>)}
         </div>
         <label>Время на ответ, секунды<input name="seconds" type="number" min="5" max="180" required defaultValue="20"/></label>
-        <fieldset className="topics">
-          <legend>Темы матча</legend>
-          <p className="topics-hint">Отметьте темы для матча. В выбранных темах суммарно должно быть хотя бы 30 вопросов.</p>
-          {topics.map(topic=><label key={topic.id}>
-            <input type="checkbox" checked={selected.includes(topic.id)} onChange={()=>toggleTopic(topic.id)}/>
-            {topic.name} · {topic.count}
-          </label>)}
-        </fieldset>
+        <TopicPicker topics={topics} selected={selected} onToggle={toggleTopic}
+          questionsPerMatch={settings?.questions_per_match}/>
         <p>{settings ? settings.questions_per_match+" вопросов на матч · доступно "+questionCount : "Загружаем темы…"}</p>
         <button disabled={busy || !settings || questionCount<settings.questions_per_match}>Начать матч</button>
       </form>

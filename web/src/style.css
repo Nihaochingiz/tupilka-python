@@ -101,17 +101,48 @@ dd { margin: 0 0 .65rem; overflow-wrap: anywhere; }
 .setup { max-width: 740px; }
 .names > label { min-width: 9rem; }
 .topics {
-  min-width: 0;
+  min-inline-size: 0;
   margin: 0;
   padding: .65rem;
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(165px, 1fr));
-  gap: .45rem;
   border: 1px solid var(--line);
   border-radius: .8rem;
 }
 .topics legend { padding: 0 .3rem; font-weight: 650; }
-.topics label { display: flex; align-items: center; gap: .45rem; }
+.topics-hint { margin: 0 .25rem .75rem; font-size: .875rem; }
+.topic-options {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 15.5rem), 1fr));
+  gap: .45rem;
+}
+.topic-option {
+  grid-template-columns: 1.05rem minmax(0, 1fr) max-content;
+  align-items: center;
+  gap: .6rem;
+  min-height: 2.85rem;
+  padding: .45rem .6rem;
+  border: 1px solid var(--line);
+  border-radius: .65rem;
+  color: inherit;
+  background: var(--surface);
+  cursor: pointer;
+}
+.topic-option input { margin: 0; cursor: inherit; }
+.topic-name { line-height: 1.3; overflow-wrap: anywhere; }
+.topic-count {
+  min-inline-size: 2rem;
+  padding: .08rem .4rem;
+  border-radius: 999px;
+  background: var(--field);
+  color: var(--muted);
+  font-size: .75rem;
+  font-variant-numeric: tabular-nums;
+  text-align: center;
+}
+.topic-option:hover { border-color: var(--accent); }
+.topic-option:has(input:checked) { border-color: var(--accent); background: var(--field); }
+.topic-option:has(input:checked) .topic-count { background: var(--tint); color: var(--accent); }
+.topic-option:has(input:focus-visible) { outline: 2px solid var(--accent); outline-offset: 2px; }
+.topic-option input:focus-visible { outline: none; }
 .arena { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: clamp(.5rem, 2vw, 1.1rem); }
 .player {
   align-content: start;
@@ -167,7 +198,12 @@ summary { cursor: pointer; color: var(--accent); font-weight: 700; }
   .arena[data-players="3"], .arena[data-players="4"] { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
 
-.topics-hint { grid-column: 1 / -1; margin: 0 0 .25rem; }
+@media (min-width: 861px) {
+  .online-lobby { grid-template-columns: minmax(0, 1fr) minmax(0, 2fr); }
+}
+@media (max-width: 860px) {
+  .online-lobby { grid-template-columns: minmax(0, 1fr); }
+}
 
 .online header a { display: inline-block; margin-top: .55rem; }
 .online-scores { display: flex; flex-wrap: wrap; gap: .65rem; margin-bottom: 1rem; }
