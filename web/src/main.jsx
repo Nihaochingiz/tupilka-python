@@ -6,7 +6,7 @@ import { Online } from "./Online";
 import { TopicPicker } from "./TopicPicker";
 import "./style.css";
 
-const legacyCategories = {world:"География", science:"Наука", culture:"Культура"};
+const legacyCategories = {world:"География", science:"Наука", culture:"Культура", winter_holidays:"Новый год и Рождество"};
 const layouts = {
   left: [["KeyQ","Q"],["KeyW","W"],["KeyE","E"],["KeyR","R"]],
   right: [["KeyU","U"],["KeyI","I"],["KeyO","O"],["KeyP","P"]],

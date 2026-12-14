@@ -5,7 +5,7 @@ from fastapi import HTTPException
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 from db import db
-from questions import THEMES
+from questions import LEGACY_THEME_NAMES, THEMES
 
 HEADER = "category\tquestion\tanswer1\tanswer2\tanswer3\tanswer4\tcorrect"
 TEMPLATE = "\ufeff" + HEADER + "\nПрирода\tУ какого дерева есть жёлуди?\tБерёза\tДуб\tЕль\tРябина\t2\n"
@@ -55,7 +55,7 @@ def parse_tsv(text):
 
 def save_questions(questions):
     categories = {key.casefold(): key for key in THEMES}
-    categories.update({label.casefold(): key for key, label in THEMES.items()})
+    categories.update({label.casefold(): key for key, label in (THEMES | LEGACY_THEME_NAMES).items()})
     categories["вопросы для настоящих женщин"] = "women"
     added = 0
     with db() as connection:

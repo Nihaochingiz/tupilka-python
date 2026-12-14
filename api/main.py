@@ -6,7 +6,7 @@ from psycopg.types.json import Jsonb
 from fastapi.responses import PlainTextResponse
 
 from db import create_app, db
-from questions import QUESTION_SCHEMA, QUESTIONS_PER_MATCH, THEMES, deck, seed_questions
+from questions import LEGACY_THEME_NAMES, QUESTION_SCHEMA, QUESTIONS_PER_MATCH, THEMES, deck, seed_questions
 from question_input import QuestionInput, ImportInput, save_questions, parse_tsv, TEMPLATE
 
 from game import (Category, Choice, DEFAULT_SECONDS, Input, Name, PLAYER_SLOTS, RoundInput, Seconds, Slot,
@@ -72,7 +72,7 @@ def quiz_settings():
         }
     return {
         "questions_per_match": QUESTIONS_PER_MATCH,
-        "categories": [{"id": key, "name": THEMES.get(key, key), "count": count} for key, count in sorted(counts.items())],
+        "categories": [{"id": key, "name": THEMES.get(key, LEGACY_THEME_NAMES.get(key, key)), "count": count} for key, count in sorted(counts.items())],
     }
 
 
