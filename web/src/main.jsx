@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useRef, useState } from "react";
 import { createRoot } from "react-dom/client";
 import { api } from "./api";
 import { QuestionEditor } from "./QuestionEditor";
+import { Online } from "./Online";
 import "./style.css";
 
 const legacyCategories = {world:"География", science:"Наука", culture:"Культура"};
@@ -197,7 +198,7 @@ function App() {
     matchRef.current=null;setMatch(null);sessionStorage.removeItem("split-spark-match");
   }
   return <main>
-    <header><h1>Tupilka</h1><p>Викторина для одного–четырёх игроков на одном экране</p></header>
+    <header><h1>Tupilka</h1><p>Викторина для одного–четырёх игроков на одном экране</p><a href="/online">Играть онлайн</a></header>
     {error && <p className="error" role="alert">{error}</p>}
     {loading ? <p>Проверяем текущий матч…</p> : !match ? <section className="panel setup">
       <h2>Новый матч</h2>
@@ -249,4 +250,5 @@ function App() {
     </section>}
   </main>;
 }
-createRoot(document.getElementById("root")).render(<App/>);
+const online = ["/online", "/join"].includes(location.pathname);
+createRoot(document.getElementById("root")).render(online ? <Online/> : <App/>);

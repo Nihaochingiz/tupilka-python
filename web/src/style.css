@@ -168,3 +168,12 @@ summary { cursor: pointer; color: var(--accent); font-weight: 700; }
 }
 
 .topics-hint { grid-column: 1 / -1; margin: 0 0 .25rem; }
+
+.online header a { display: inline-block; margin-top: .55rem; }
+.online-scores { display: flex; flex-wrap: wrap; gap: .65rem; margin-bottom: 1rem; }
+.online-scores > div { flex: 1 1 7rem; display: grid; min-width: 0; overflow-wrap: anywhere;
+  padding: .5rem .7rem; background: var(--field); border-radius: .7rem; }
+.online-scores strong { color: var(--accent); font-size: 1.25rem; }
+.online-round { max-width: 760px; margin: auto; --player-field: #f3f6fe; --player-border: #cfdbf6; --player: #2456b1; }
+.online-answers { display: grid; gap: .55rem; }
+.online-answers button { width: 100%; }

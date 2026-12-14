@@ -1,0 +1,296 @@
+import React, { useCallback, useEffect, useRef, useState } from "react";
+import { api } from "./api";
+
+const params = new URLSearchParams(location.search);
+const guestPage = location.pathname === "/join";
+const roomParam = params.get("room") || "";
+const savedToken = id => sessionStorage.getItem("tupilka-online:" + id);
+const newToken = () => crypto.randomUUID() + crypto.randomUUID();
+
+function inviteLink(tunnel, room) {
+  const clean = tunnel.trim().replace(/\/$/, "");
+  return /^https:\/\/[a-z\d-]+\.trycloudflare\.com$/i.test(clean)
+    ? clean + "/join?room=" + room
+    : "";
+}
+
+function OnlineRound({room,remaining,busy,onAnswer,onNext}) {
+  const {match, you, host} = room;
+  const {question, phase} = match;
+  const review = phase === "review";
+  const picked = match.answers?.[you];
+  const answered = match.answered[you];
+  return <section className="panel online-round">
+    <div className="prompt">
+      <p>Раунд {match.round} из {match.total}</p>
+      <h2>{question.prompt}</h2>
+      {!review && <><p>{remaining} с</p><progress className="clock" max={match.seconds} value={remaining}/></>}
+    </div>
+    <p role="status">{review
+      ? (picked === null ? "Время вышло" : picked === question.correct ? "✓ Верно · +100" : "✕ Неправильный ответ")
+      : answered ? "Ответ принят. Ждём остальных…" : "Выбери ответ"}</p>
+    <div className="online-answers">
+      {question.choices.map((choice,index)=>{
+        const correct = review && index === question.correct;
+        const wrong = review && !correct && picked === index;
+        return <button key={index} className={"choice" + (correct ? " correct" : wrong ? " wrong" : "")}
+          disabled={busy || review || answered || remaining === 0} onClick={()=>onAnswer(index)}>
+          <kbd>{index+1}</kbd>{correct ? "✓ " : wrong ? "✕ " : ""}{choice}
+        </button>;
+      })}
+    </div>
+    {review && (host
+      ? <button className="next" disabled={busy} onClick={onNext}>
+          {match.round === match.total ? "Итоги матча" : "Следующий раунд"}
+        </button>
+      : <p>Ждём ведущего…</p>)}
+  </section>;
+}
+
+export function Online() {
+  const [room,setRoom] = useState(null);
+  const latest = useRef(null);
+  const deadline = useRef(0);
+  const request = useRef(false);
+  const createDraft = useRef(null);
+  const [remaining,setRemaining] = useState(0);
+  const [busy,setBusy] = useState(false);
+  const [message,setMessage] = useState("");
+  const [connection,setConnection] = useState("");
+  const [tunnel,setTunnel] = useState(params.get("tunnel") || sessionStorage.getItem("tupilka-tunnel") || "");
+  const [identity,setIdentity] = useState(()=>{
+    const token = roomParam && savedToken(roomParam);
+    return token ? {id:roomParam,token} : null;
+  });
+  const [settings,setSettings] = useState(null);
+  const [selected,setSelected] = useState([]);
+  const [seconds,setSeconds] = useState("20");
+  const [copied,setCopied] = useState(false);
+  const invite = room?.host ? inviteLink(tunnel,room.id) : "";
+  const count = settings?.categories.reduce((total,topic)=>total+(selected.includes(topic.id)?topic.count:0),0) ?? 0;
+
+  const accept = useCallback(data=>{
+    const current = latest.current;
+    if (current?.id === data.id) {
+      if (current.match && (!data.match || current.match.version > data.match.version)) return;
+      if (!data.match && current.players.length > data.players.length) return;
+    }
+    const match = data.match;
+    if (match?.phase === "playing") {
+      const proposed = performance.now() + match.remaining_ms;
+      deadline.current = current?.id === data.id && current.match?.phase === "playing" && current.match.round === match.round
+        ? Math.min(proposed,deadline.current) : proposed;
+      setRemaining(Math.max(0,Math.ceil((deadline.current-performance.now())/1000)));
+    } else {
+      setRemaining(0);
+    }
+    latest.current = data;
+    setRoom(data);
+  },[]);
+
+  useEffect(()=>{
+    const supplied = params.get("tunnel");
+    if (supplied && inviteLink(supplied,"")) sessionStorage.setItem("tupilka-tunnel",supplied);
+  },[]);
+
+  const hostLobby = Boolean(room?.host && !room.match);
+  useEffect(()=>{
+    if (hostLobby && !settings) api("/quiz").then(setSettings).catch(e=>setMessage(e.message));
+  },[hostLobby,settings]);
+
+  useEffect(()=>{
+    if (!identity) return;
+    let active = true;
+    let timer;
+    function later(delay) { timer = setTimeout(poll,delay); }
+    async function poll() {
+      try {
+        const data = await api("/online/rooms/"+identity.id,"GET",undefined,identity.token);
+        if (!active) return;
+        accept(data);
+        setConnection("");
+        later(data.match?.phase === "finished" ? 3500 : 800);
+      } catch (error) {
+        if (!active) return;
+        if (error.status === 401 || error.status === 404) {
+          sessionStorage.removeItem("tupilka-online:"+identity.id);
+          setIdentity(null);
+          setMessage(error.message);
+          latest.current = null;
+          createDraft.current = null;
+          setRoom(null);
+          return;
+        }
+        setConnection("Соединение прервалось. Пробуем снова…");
+        later(1500);
+      }
+    }
+    poll();
+    return ()=>{active=false;clearTimeout(timer);};
+  },[identity,accept]);
+
+  const playing = room?.match?.phase === "playing";
+  useEffect(()=>{
+    if (!playing) return;
+    const timer = setInterval(()=>setRemaining(Math.max(0,Math.ceil((deadline.current-performance.now())/1000))),150);
+    return ()=>clearInterval(timer);
+  },[playing]);
+
+  const mutate = useCallback(async (operation,data)=>{
+    if (!identity || request.current) return;
+    request.current = true;
+    setBusy(true);
+    setMessage("");
+    try {
+      accept(await api("/online/rooms/"+identity.id+"/"+operation,"POST",data,identity.token));
+    } catch (error) {
+      if (error.status !== 409 || operation === "start") setMessage(error.message);
+    } finally { request.current = false; setBusy(false); }
+  },[identity,accept]);
+
+  const answer = useCallback(choice=>{
+    const current = latest.current;
+    if (current?.match?.phase === "playing" && !current.match.answered[current.you] && performance.now()<deadline.current)
+      mutate("answer",{round:current.match.round,choice});
+  },[mutate]);
+
+  const next = useCallback(()=>{
+    const current = latest.current;
+    if (current?.host && current.match?.phase === "review") mutate("next",{round:current.match.round});
+  },[mutate]);
+
+  useEffect(()=>{
+    function keydown(event) {
+      if (event.repeat || event.altKey || event.ctrlKey || event.metaKey ||
+          event.target instanceof Element && event.target.closest("input,select,textarea,button")) return;
+      if (latest.current?.match?.phase === "playing" && /^[1-4]$/.test(event.key)) {
+        event.preventDefault();
+        answer(Number(event.key)-1);
+      }
+      if (latest.current?.host && latest.current?.match?.phase === "review" &&
+          (event.key === "Enter" || event.code === "Space")) {
+        event.preventDefault();
+        next();
+      }
+    }
+    window.addEventListener("keydown",keydown);
+    return ()=>window.removeEventListener("keydown",keydown);
+  },[answer,next]);
+
+  async function enter(event) {
+    event.preventDefault();
+    if (request.current) return;
+    request.current = true;
+    const name = new FormData(event.currentTarget).get("name");
+    setBusy(true);
+    setMessage("");
+    try {
+      if (!createDraft.current) {
+        const id = guestPage ? roomParam : crypto.randomUUID();
+        createDraft.current = {id,token:savedToken(id) || newToken()};
+      }
+      const {id,token} = createDraft.current;
+      sessionStorage.setItem("tupilka-online:"+id,token);
+      const data = guestPage
+        ? await api("/online/rooms/"+id+"/join","POST",{name},token)
+        : await api("/online/rooms","POST",{name,room_id:id},token);
+      if (!guestPage) {
+        const url = new URL(location.href);
+        url.searchParams.set("room",id);
+        history.replaceState(null,"",url);
+      }
+      setIdentity({id,token});
+      accept(data);
+    } catch (error) { setMessage(error.message); }
+    finally { request.current = false; setBusy(false); }
+  }
+
+  async function copyInvite() {
+    try {
+      await navigator.clipboard.writeText(invite);
+      setCopied(true);
+    } catch { setMessage("Скопируй ссылку из поля приглашения."); }
+  }
+
+  function toggle(topic) {
+    setSelected(current=>current.includes(topic) ? current.filter(entry=>entry!==topic) : [...current,topic]);
+  }
+
+  const match = room?.match;
+  return <main className="online">
+    <header>
+      <h1>Tupilka онлайн</h1>
+      <p>От 2 до 4 игроков, каждый на своём устройстве.</p>
+      {!guestPage && <a href="/">Игра на одном экране</a>}
+    </header>
+    {message && <p className="error" role="alert">{message}</p>}
+    {connection && <p role="status">{connection}</p>}
+    {!room && (identity ? <p>Подключаемся к комнате…</p> : guestPage && !roomParam
+      ? <section className="panel"><h2>Нужна ссылка-приглашение</h2><p>Попроси ведущего прислать ссылку на комнату.</p></section>
+      : <section className="panel setup">
+          <h2>{guestPage ? "Войти в комнату" : "Создать комнату"}</h2>
+          <form onSubmit={enter}>
+            <label>Твоё имя<input name="name" required maxLength={24} autoComplete="nickname"/></label>
+            <button disabled={busy}>{guestPage ? "Войти" : "Создать комнату"}</button>
+          </form>
+        </section>)}
+    {room && !match && <div className="grid">
+      <section className="panel">
+        <h2>Игроки · {room.players.length}/4</h2>
+        <ol>{room.players.map(player=><li key={player.slot}>
+          {player.name}{player.slot === room.you ? " · ты" : ""}{player.slot === "left" ? " · ведущий" : ""}
+        </li>)}</ol>
+        {room.host ? <div className="stack">
+          <label>Адрес Quick Tunnel
+            <input value={tunnel} placeholder="https://….trycloudflare.com"
+              onChange={event=>{
+                setTunnel(event.target.value);
+                sessionStorage.setItem("tupilka-tunnel",event.target.value);
+                setCopied(false);
+              }}/>
+          </label>
+          {invite && <>
+            <label>Ссылка для друзей<input readOnly value={invite} onFocus={event=>event.target.select()}/></label>
+            <button className="secondary" onClick={copyInvite}>{copied ? "Скопировано" : "Скопировать приглашение"}</button>
+          </>}
+          {!invite && <p>Вставь HTTPS-адрес, который вывел запуск туннеля.</p>}
+        </div> : <p>Ведущий начнёт матч, когда все соберутся.</p>}
+      </section>
+      {room.host && <section className="panel">
+        <h2>Настройки матча</h2>
+        <form onSubmit={event=>{event.preventDefault();mutate("start",{categories:selected,seconds:Number(seconds)});}}>
+          <label>Время на ответ, секунды<input type="number" min="5" max="180" required value={seconds}
+            onChange={event=>setSeconds(event.target.value)}/></label>
+          <fieldset className="topics">
+            <legend>Темы</legend>
+            {settings?.categories.map(topic=><label key={topic.id}>
+              <input type="checkbox" checked={selected.includes(topic.id)} onChange={()=>toggle(topic.id)}/>
+              {topic.name} · {topic.count}
+            </label>)}
+          </fieldset>
+          <p>Выбери темы, в которых суммарно не меньше {settings?.questions_per_match ?? 30} вопросов. Выбрано: {count}.</p>
+          <button disabled={busy || !settings || count<settings.questions_per_match || room.players.length<2}>Начать матч</button>
+        </form>
+      </section>}
+    </div>}
+    {match && <>
+      <section className="panel online-scores" aria-label="Счёт">
+        {room.players.map(player=><div key={player.slot}>
+          <span>{player.name}{player.slot===room.you ? " · ты" : ""}</span>
+          <strong>{match.scores[player.slot]}</strong>
+        </div>)}
+      </section>
+      {match.phase==="finished" ? <section className="panel result">
+        <h2>Итоги матча</h2>
+        <p>{resultText(room.players,match.scores)}</p>
+        {room.host && <a href="/online">Создать новую комнату</a>}
+      </section> : <OnlineRound room={room} remaining={remaining} busy={busy} onAnswer={answer} onNext={next}/>}
+    </>}
+  </main>;
+}
+
+function resultText(players,scores) {
+  const best = Math.max(...Object.values(scores));
+  const names = players.filter(player=>scores[player.slot]===best).map(player=>player.name);
+  return (names.length===1 ? "Победитель — " : "Ничья · ") + names.join(", ");
+}

@@ -36,5 +36,21 @@ services:
         condition: service_healthy
     ports:
       - "127.0.0.1:${PORT:-8114}:80"
+  public-web:
+    profiles: [online]
+    build: ./web
+    depends_on:
+      api:
+        condition: service_healthy
+    volumes:
+      - ./web/nginx.online.conf:/etc/nginx/conf.d/default.conf:ro
+    ports:
+      - "127.0.0.1:${ONLINE_PORT:-8115}:80"
+  tunnel:
+    profiles: [online]
+    image: cloudflare/cloudflared:latest
+    command: tunnel --no-autoupdate --url http://public-web:80
+    depends_on:
+      - public-web
 volumes:
   data:
