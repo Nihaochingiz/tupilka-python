@@ -56,6 +56,7 @@ def parse_tsv(text):
 def save_questions(questions):
     categories = {key.casefold(): key for key in THEMES}
     categories.update({label.casefold(): key for key, label in THEMES.items()})
+    categories["вопросы для настоящих женщин"] = "women"
     added = 0
     with db() as connection:
         for question in questions:
