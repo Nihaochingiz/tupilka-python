@@ -19,6 +19,7 @@ function OnlineRound({room,remaining,busy,onAnswer,onNext}) {
   const {match, you, host} = room;
   const {question, phase} = match;
   const review = phase === "review";
+  const timedReview = match.review_remaining_ms != null;
   const picked = match.answers?.[you];
   const answered = match.answered[you];
   return <section className="panel online-round">
@@ -40,7 +41,9 @@ function OnlineRound({room,remaining,busy,onAnswer,onNext}) {
         </button>;
       })}
     </div>
-    {review && (host
+    {review && (timedReview
+      ? <p className="next">{match.round === match.total ? "Итоги через" : "Следующий раунд через"} {remaining} с</p>
+      : host
       ? <button className="next" disabled={busy} onClick={onNext}>
           {match.round === match.total ? "Итоги матча" : "Следующий раунд"}
         </button>
@@ -66,6 +69,7 @@ export function Online() {
   const [settings,setSettings] = useState(null);
   const [selected,setSelected] = useState([]);
   const [seconds,setSeconds] = useState("20");
+  const [reviewSeconds,setReviewSeconds] = useState("10");
   const [copied,setCopied] = useState(false);
   const invite = room?.host ? inviteLink(tunnel,room.id) : "";
   const count = settings?.categories.reduce((total,topic)=>total+(selected.includes(topic.id)?topic.count:0),0) ?? 0;
@@ -77,9 +81,10 @@ export function Online() {
       if (!data.match && current.players.length > data.players.length) return;
     }
     const match = data.match;
-    if (match?.phase === "playing") {
-      const proposed = performance.now() + match.remaining_ms;
-      deadline.current = current?.id === data.id && current.match?.phase === "playing" && current.match.round === match.round
+    const remainingMs = match?.phase === "playing" ? match.remaining_ms : match?.review_remaining_ms;
+    if (remainingMs != null) {
+      const proposed = performance.now() + remainingMs;
+      deadline.current = current?.id === data.id && current.match?.phase === match.phase && current.match.round === match.round
         ? Math.min(proposed,deadline.current) : proposed;
       setRemaining(Math.max(0,Math.ceil((deadline.current-performance.now())/1000)));
     } else {
@@ -130,12 +135,12 @@ export function Online() {
     return ()=>{active=false;clearTimeout(timer);};
   },[identity,accept]);
 
-  const playing = room?.match?.phase === "playing";
+  const countingDown = room?.match?.phase === "playing" || room?.match?.review_remaining_ms != null;
   useEffect(()=>{
-    if (!playing) return;
+    if (!countingDown) return;
     const timer = setInterval(()=>setRemaining(Math.max(0,Math.ceil((deadline.current-performance.now())/1000))),150);
     return ()=>clearInterval(timer);
-  },[playing]);
+  },[countingDown]);
 
   const mutate = useCallback(async (operation,data)=>{
     if (!identity || request.current) return;
@@ -157,7 +162,7 @@ export function Online() {
 
   const next = useCallback(()=>{
     const current = latest.current;
-    if (current?.host && current.match?.phase === "review") mutate("next",{round:current.match.round});
+    if (current?.host && current.match?.phase === "review" && current.match.review_remaining_ms == null) mutate("next",{round:current.match.round});
   },[mutate]);
 
   useEffect(()=>{
@@ -169,7 +174,7 @@ export function Online() {
         answer(Number(event.key)-1);
       }
       if (latest.current?.host && latest.current?.match?.phase === "review" &&
-          (event.key === "Enter" || event.code === "Space")) {
+          latest.current.match.review_remaining_ms == null && (event.key === "Enter" || event.code === "Space")) {
         event.preventDefault();
         next();
       }
@@ -259,9 +264,11 @@ export function Online() {
       </section>
       {room.host && <section className="panel">
         <h2>Настройки матча</h2>
-        <form onSubmit={event=>{event.preventDefault();mutate("start",{categories:selected,seconds:Number(seconds)});}}>
+        <form onSubmit={event=>{event.preventDefault();mutate("start",{categories:selected,seconds:Number(seconds),review_seconds:Number(reviewSeconds)});}}>
           <label>Время на ответ, секунды<input type="number" min="5" max="180" required value={seconds}
             onChange={event=>setSeconds(event.target.value)}/></label>
+          <label>Пауза после показа ответа, секунды<input type="number" min="3" max="60" required value={reviewSeconds}
+            onChange={event=>setReviewSeconds(event.target.value)}/></label>
           <TopicPicker topics={settings?.categories ?? []} selected={selected} onToggle={toggle}
             questionsPerMatch={settings?.questions_per_match}/>
           <p>Выбрано вопросов: {count}.</p>

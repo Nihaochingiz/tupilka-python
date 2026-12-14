@@ -33,11 +33,13 @@ def play_round(state, now):
     state["phase"] = "playing"
 
 
-def new_match(names, questions, seconds, now):
+def new_match(names, questions, seconds, now, *, review_seconds=None):
     state = {
         "names": names, "scores": dict.fromkeys(names, 0), "round": 1, "version": 1,
         "deck": questions, "seconds": seconds,
     }
+    if review_seconds is not None:
+        state["review_seconds"] = review_seconds
     play_round(state, now)
     return state
 
@@ -46,31 +48,38 @@ def current_question(state):
     return state["deck"][state["round"] - 1]
 
 
-def reveal(state):
+def reveal(state, now):
     correct = current_question(state)["correct"]
     for side, answer in state["answers"].items():
         if answer == correct:
             state["scores"][side] += POINTS
     state["phase"] = "review"
+    if "review_seconds" in state:
+        state["review_deadline"] = (now + timedelta(seconds=state["review_seconds"])).isoformat()
 
 
 def expire(state, now):
     if state["phase"] == "playing" and datetime.fromisoformat(state["deadline"]) <= now:
-        reveal(state)
+        reveal(state, now)
         return True
+    if state["phase"] == "review" and (deadline := state.get("review_deadline")):
+        if datetime.fromisoformat(deadline) <= now:
+            advance_round(state, now)
+            return True
     return False
 
 
-def record_answer(state, player, choice):
+def record_answer(state, player, choice, now):
     if state["phase"] != "playing" or state["answers"][player] is not None:
         return False
     state["answers"][player] = choice
     if all(choice is not None for choice in state["answers"].values()):
-        reveal(state)
+        reveal(state, now)
     return True
 
 
 def advance_round(state, now):
+    state.pop("review_deadline", None)
     if state["round"] == len(state["deck"]):
         state["phase"] = "finished"
     else:
@@ -85,6 +94,7 @@ def view_match(match_id, state, now):
     if phase != "playing":
         visible["correct"] = question["correct"]
     remaining = max(0, int((datetime.fromisoformat(state["deadline"]) - now).total_seconds() * 1000))
+    review_deadline = state.get("review_deadline") if phase == "review" else None
     return {
         "id": match_id, "version": state["version"], "phase": phase, "round": state["round"],
         "total": len(state["deck"]), "seconds": state.get("seconds", DEFAULT_SECONDS),
@@ -92,4 +102,6 @@ def view_match(match_id, state, now):
         "answered": {side: choice is not None for side, choice in state["answers"].items()},
         "answers": state["answers"] if phase != "playing" else None,
         "remaining_ms": remaining if phase == "playing" else 0,
+        "review_remaining_ms": max(0, int((datetime.fromisoformat(review_deadline) - now).total_seconds() * 1000))
+        if review_deadline else None,
     }

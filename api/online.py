@@ -45,6 +45,7 @@ class CreateInput(JoinInput):
 class Settings(Input):
     categories: list[Category] = Field(min_length=1, max_length=200)
     seconds: Seconds = DEFAULT_SECONDS
+    review_seconds: int = Field(default=10, ge=3, le=60, strict=True)
 
 
 class AnswerInput(RoundInput):
@@ -144,7 +145,8 @@ def start(room_id: UUID4, payload: Settings, token: Token):
             if len(names) < 2:
                 raise HTTPException(409, "Дождитесь хотя бы одного друга")
             questions = deck(connection, list(dict.fromkeys(payload.categories)))
-            state["match"] = new_match(names, questions, payload.seconds, utcnow())
+            state["match"] = new_match(names, questions, payload.seconds, utcnow(),
+                                       review_seconds=payload.review_seconds)
             save(connection, room_id, state)
     return view(room_id, state, slot, utcnow())
 
@@ -158,7 +160,7 @@ def answer(room_id: UUID4, payload: AnswerInput, token: Token):
         now = utcnow()
         if not match or match["round"] != payload.round:
             raise HTTPException(409, "Раунд уже сменился")
-        if expire(match, now) or record_answer(match, slot, payload.choice):
+        if expire(match, now) or record_answer(match, slot, payload.choice, now):
             save(connection, room_id, state)
     return view(room_id, state, slot, now)
 
@@ -171,6 +173,10 @@ def next_round(room_id: UUID4, payload: RoundInput, token: Token):
         match = state["match"]
         now = utcnow()
         if match and match["phase"] == "review" and match["round"] == payload.round:
-            advance_round(match, now)
-            save(connection, room_id, state)
+            if match.get("review_deadline"):
+                if expire(match, now):
+                    save(connection, room_id, state)
+            else:
+                advance_round(match, now)
+                save(connection, room_id, state)
     return view(room_id, state, slot, now)

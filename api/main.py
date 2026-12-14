@@ -122,7 +122,7 @@ def answer(match_id: UUID, payload: AnswerInput):
             raise HTTPException(409, "Раунд уже сменился")
         if payload.player not in state["names"]:
             raise HTTPException(422, "Этот игрок не участвует в матче")
-        if expire(state, now) or record_answer(state, payload.player, payload.choice):
+        if expire(state, now) or record_answer(state, payload.player, payload.choice, now):
             persist(connection, match_id, state)
     return view_match(match_id, state, now)
 
