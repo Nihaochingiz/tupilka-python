@@ -14,6 +14,7 @@ from questions import deck
 
 router = APIRouter(prefix="/api/online", tags=["online"])
 bearer = HTTPBearer(auto_error=False)
+ROOM_SLOTS = (*PLAYER_SLOTS, "fifth", "sixth", "seventh", "eighth")
 SCHEMA = """
     CREATE TABLE IF NOT EXISTS online_rooms (
         id uuid PRIMARY KEY,
@@ -82,8 +83,9 @@ def save(connection, room_id, state):
 def view(room_id, state, slot, now):
     return {
         "id": room_id, "you": slot, "host": slot == PLAYER_SLOTS[0],
+        "capacity": len(ROOM_SLOTS),
         "players": [{"slot": key, "name": state["members"][key]["name"]}
-                    for key in PLAYER_SLOTS if key in state["members"]],
+                    for key in ROOM_SLOTS if key in state["members"]],
         "match": view_match(room_id, state["match"], now) if state["match"] else None,
     }
 
@@ -112,9 +114,9 @@ def join(room_id: UUID4, payload: JoinInput, token: Token):
         if slot is None:
             if state["match"]:
                 raise HTTPException(409, "Матч уже начался")
-            slot = next((key for key in PLAYER_SLOTS if key not in state["members"]), None)
+            slot = next((key for key in ROOM_SLOTS if key not in state["members"]), None)
             if slot is None:
-                raise HTTPException(409, "В комнате уже четверо игроков")
+                raise HTTPException(409, f"В комнате уже {len(ROOM_SLOTS)} игроков")
             state["members"][slot] = {"name": payload.name, "token": token}
             save(connection, room_id, state)
     return view(room_id, state, slot, utcnow())

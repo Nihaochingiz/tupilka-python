@@ -220,7 +220,7 @@ export function Online() {
   return <main className="online">
     <header>
       <h1>Tupilka онлайн</h1>
-      <p>От 2 до 4 игроков, каждый на своём устройстве.</p>
+      <p>Каждый игрок отвечает со своего устройства.</p>
       {!guestPage && <a href="/">Игра на одном экране</a>}
     </header>
     {message && <p className="error" role="alert">{message}</p>}
@@ -236,7 +236,7 @@ export function Online() {
         </section>)}
     {room && !match && <div className="grid">
       <section className="panel">
-        <h2>Игроки · {room.players.length}/4</h2>
+        <h2>Игроки · {room.players.length}/{room.capacity}</h2>
         <ol>{room.players.map(player=><li key={player.slot}>
           {player.name}{player.slot === room.you ? " · ты" : ""}{player.slot === "left" ? " · ведущий" : ""}
         </li>)}</ol>
