@@ -6,10 +6,10 @@ from psycopg.types.json import Jsonb
 from fastapi.responses import PlainTextResponse
 
 from db import create_app, db
-from questions import LEGACY_THEME_NAMES, QUESTION_SCHEMA, QUESTIONS_PER_MATCH, THEMES, deck, seed_questions
+from questions import LEGACY_THEME_NAMES, QUESTION_SCHEMA, QUESTIONS_PER_CATEGORY, THEMES, deck, seed_questions
 from question_input import QuestionInput, ImportInput, save_questions, parse_tsv, TEMPLATE
 
-from game import (Category, Choice, DEFAULT_SECONDS, Input, Name, PLAYER_SLOTS, RoundInput, Seconds, Slot,
+from game import (Category, Choice, DEFAULT_SECONDS, Input, Name, PLAYER_SLOTS, QuestionCount, RoundInput, Seconds, Slot,
                   advance_round, expire, new_match, record_answer, utcnow, view_match)
 from online import SCHEMA as ONLINE_SCHEMA, router as online_router
 
@@ -33,6 +33,7 @@ class MatchInput(Input):
         default_factory=lambda: list(THEMES), min_length=1, max_length=200,
     )
     seconds: Seconds = DEFAULT_SECONDS
+    question_count: QuestionCount | None = None
 
     @model_validator(mode="after")
     def select_names(self):
@@ -71,7 +72,8 @@ def quiz_settings():
             for row in connection.execute("SELECT category, count(*) AS total FROM questions GROUP BY category")
         }
     return {
-        "questions_per_match": QUESTIONS_PER_MATCH,
+        "questions_per_match": QUESTIONS_PER_CATEGORY,
+        "questions_per_category": QUESTIONS_PER_CATEGORY,
         "categories": [{"id": key, "name": THEMES.get(key, LEGACY_THEME_NAMES.get(key, key)), "count": count} for key, count in sorted(counts.items())],
     }
 
@@ -95,7 +97,7 @@ def import_questions(payload: ImportInput):
 def start(payload: MatchInput):
     match_id = uuid4()
     with db() as connection:
-        questions = deck(connection, list(dict.fromkeys(payload.categories)))
+        questions = deck(connection, payload.categories, payload.question_count)
         now = utcnow()
         names = dict(zip(PLAYER_SLOTS, payload.players))
         state = new_match(names, questions, payload.seconds, now)

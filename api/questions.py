@@ -35,7 +35,7 @@ THEMES = {
     "movie_heroes": "Герои фильмов",
     "tv_ads": "Телевидение и реклама",
 }
-QUESTIONS_PER_MATCH = 30
+QUESTIONS_PER_CATEGORY = 30
 
 # Each entry has a prompt, the correct answer, and three distractors.
 LEGACY_THEME_NAMES = {"winter_holidays": "Новый год и Рождество"}
@@ -1091,7 +1091,8 @@ def seed_questions(connection):
         )
 
 
-def deck(connection, categories):
+def deck(connection, categories, question_count=None):
+    categories = list(dict.fromkeys(categories))
     rows = connection.execute(
         "SELECT category, prompt, choices FROM questions WHERE category = ANY(%s) ORDER BY random()",
         (categories,),
@@ -1101,11 +1102,13 @@ def deck(connection, categories):
         pools[row["category"]].append(row)
     if any(not pool for pool in pools.values()):
         raise HTTPException(422, "Выберите существующие темы")
-    if len(rows) < QUESTIONS_PER_MATCH:
-        raise HTTPException(422, "В выбранных темах нужно не менее 30 вопросов")
+    available = len(rows)
+    limit = min(available, QUESTIONS_PER_CATEGORY * len(categories)) if question_count is None else question_count
+    if limit > available:
+        raise HTTPException(422, f"В выбранных темах доступно {available} вопросов")
 
     result = []
-    while len(result) < QUESTIONS_PER_MATCH:
+    while len(result) < limit:
         shuffle(categories)
         for category in categories:
             if not pools[category]:
@@ -1114,7 +1117,7 @@ def deck(connection, categories):
             choices = sample(row["choices"], 4)
             result.append({"category": category, "prompt": row["prompt"], "choices": choices,
                            "correct": choices.index(row["choices"][0])})
-            if len(result) == QUESTIONS_PER_MATCH:
+            if len(result) == limit:
                 break
     shuffle(result)
     return result

@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useRef, useState } from "react";
 import { api } from "./api";
-import { TopicPicker } from "./TopicPicker";
+import { matchLength, TopicPicker } from "./TopicPicker";
 
 const params = new URLSearchParams(location.search);
 const guestPage = location.pathname === "/join";
@@ -75,7 +75,8 @@ export function Online() {
   const invite = room?.host
     ? hostedOnline ? new URL("/join?room="+room.id,location.origin).href : inviteLink(tunnel,room.id)
     : "";
-  const count = settings?.categories.reduce((total,topic)=>total+(selected.includes(topic.id)?topic.count:0),0) ?? 0;
+  const [requestedLength,setRequestedLength] = useState("");
+  const length = matchLength(settings,selected,requestedLength);
 
   const accept = useCallback(data=>{
     const current = latest.current;
@@ -267,15 +268,18 @@ export function Online() {
       </section>
       {room.host && <section className="panel">
         <h2>Настройки матча</h2>
-        <form onSubmit={event=>{event.preventDefault();mutate("start",{categories:selected,seconds:Number(seconds),review_seconds:Number(reviewSeconds)});}}>
+        <form onSubmit={event=>{
+          event.preventDefault();
+          if (length.valid) mutate("start",{categories:selected,seconds:Number(seconds),
+            review_seconds:Number(reviewSeconds),question_count:length.count});
+        }}>
           <label>Время на ответ, секунды<input type="number" min="5" max="180" required value={seconds}
             onChange={event=>setSeconds(event.target.value)}/></label>
           <label>Пауза после показа ответа, секунды<input type="number" min="3" max="60" required value={reviewSeconds}
             onChange={event=>setReviewSeconds(event.target.value)}/></label>
           <TopicPicker topics={settings?.categories ?? []} selected={selected} onToggle={toggle}
-            questionsPerMatch={settings?.questions_per_match}/>
-          <p>Выбрано вопросов: {count}.</p>
-          <button disabled={busy || !settings || count<settings.questions_per_match || room.players.length<2}>Начать матч</button>
+            length={length} requested={requestedLength} onLengthChange={setRequestedLength}/>
+          <button disabled={busy || !length.valid || room.players.length<2}>Начать матч</button>
         </form>
       </section>}
     </div>}

@@ -3,8 +3,6 @@ from typing import Annotated, Literal
 
 from pydantic import BaseModel, ConfigDict, Field
 
-from questions import QUESTIONS_PER_MATCH
-
 DEFAULT_SECONDS = 20
 POINTS = 100
 PLAYER_SLOTS = ("left", "right", "third", "fourth")
@@ -12,6 +10,7 @@ Slot = Literal["left", "right", "third", "fourth"]
 Name = Annotated[str, Field(min_length=1, max_length=24)]
 Category = Annotated[str, Field(min_length=1, max_length=60)]
 Seconds = Annotated[int, Field(ge=5, le=180, strict=True)]
+QuestionCount = Annotated[int, Field(ge=1, strict=True)]
 Choice = Annotated[int, Field(ge=0, le=3, strict=True)]
 
 
@@ -20,7 +19,7 @@ class Input(BaseModel):
 
 
 class RoundInput(Input):
-    round: int = Field(ge=1, le=QUESTIONS_PER_MATCH, strict=True)
+    round: int = Field(ge=1, strict=True)
 
 
 def utcnow():

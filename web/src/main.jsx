@@ -3,7 +3,7 @@ import { createRoot } from "react-dom/client";
 import { api } from "./api";
 import { QuestionEditor } from "./QuestionEditor";
 import { Online } from "./Online";
-import { TopicPicker } from "./TopicPicker";
+import { matchLength, TopicPicker } from "./TopicPicker";
 import "./style.css";
 
 const legacyCategories = {world:"География", science:"Наука", culture:"Культура", winter_holidays:"Новый год и Рождество"};
@@ -59,7 +59,8 @@ function App() {
   const [settings,setSettings] = useState(null);
   const [selected,setSelected] = useState([]);
   const topics = settings?.categories ?? [];
-  const questionCount = topics.reduce((sum, topic) => sum + (selected.includes(topic.id) ? topic.count : 0), 0);
+  const [requestedLength,setRequestedLength] = useState("");
+  const length = matchLength(settings,selected,requestedLength);
   const refreshTopics = () => api("/quiz").then(setSettings);
   const [loading,setLoading] = useState(true);
   const pendingRef = useRef({});
@@ -187,9 +188,10 @@ function App() {
 
   async function start(event) {
     event.preventDefault();
+    if (!length.valid) return;
     const values = Object.fromEntries(new FormData(event.currentTarget));
     setBusy(true);setError("");
-    try {accept(await api("/matches","POST",{players:playerNames.slice(0,playerCount),seconds:Number(values.seconds),categories:selected}));}
+    try {accept(await api("/matches","POST",{players:playerNames.slice(0,playerCount),seconds:Number(values.seconds),categories:selected,question_count:length.count}));}
     catch(e) {setError(e.message);} finally {setBusy(false);}
   }
   function toggleTopic(id) {
@@ -218,9 +220,8 @@ function App() {
         </div>
         <label>Время на ответ, секунды<input name="seconds" type="number" min="5" max="180" required defaultValue="20"/></label>
         <TopicPicker topics={topics} selected={selected} onToggle={toggleTopic}
-          questionsPerMatch={settings?.questions_per_match}/>
-        <p>{settings ? settings.questions_per_match+" вопросов на матч · доступно "+questionCount : "Загружаем темы…"}</p>
-        <button disabled={busy || !settings || questionCount<settings.questions_per_match}>Начать матч</button>
+          length={length} requested={requestedLength} onLengthChange={setRequestedLength}/>
+        <button disabled={busy || !length.valid}>Начать матч</button>
       </form>
     </section> : match.phase==="finished" ? <section className="panel result">
       <h2>{winner(match.names,match.scores)}</h2>

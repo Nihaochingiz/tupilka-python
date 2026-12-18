@@ -8,7 +8,7 @@ from psycopg.types.json import Jsonb
 from pydantic import Field, UUID4
 
 from db import db
-from game import (Category, Choice, DEFAULT_SECONDS, Input, Name, PLAYER_SLOTS, RoundInput, Seconds,
+from game import (Category, Choice, DEFAULT_SECONDS, Input, Name, PLAYER_SLOTS, QuestionCount, RoundInput, Seconds,
                   advance_round, expire, new_match, record_answer, utcnow, view_match)
 from questions import deck
 
@@ -45,6 +45,7 @@ class CreateInput(JoinInput):
 class Settings(Input):
     categories: list[Category] = Field(min_length=1, max_length=200)
     seconds: Seconds = DEFAULT_SECONDS
+    question_count: QuestionCount | None = None
     review_seconds: int = Field(default=10, ge=3, le=60, strict=True)
 
 
@@ -144,7 +145,7 @@ def start(room_id: UUID4, payload: Settings, token: Token):
             names = {key: member["name"] for key, member in state["members"].items()}
             if len(names) < 2:
                 raise HTTPException(409, "Дождитесь хотя бы одного друга")
-            questions = deck(connection, list(dict.fromkeys(payload.categories)))
+            questions = deck(connection, payload.categories, payload.question_count)
             state["match"] = new_match(names, questions, payload.seconds, utcnow(),
                                        review_seconds=payload.review_seconds)
             save(connection, room_id, state)
