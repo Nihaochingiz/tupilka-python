@@ -20,38 +20,25 @@ docker compose up --build -d --wait
 
 Установите и запустите [Docker Desktop](https://docs.docker.com/desktop/setup/install/windows-install/). В **Settings → Resources → WSL Integration** включите Ubuntu. Установите [Tailscale для Windows](https://tailscale.com/docs/install/windows) и войдите в аккаунт. Друзьям достаточно браузера.
 
-### 2. Скачайте проект и запустите контейнеры в Ubuntu
+### 2. Скачайте и запустите игру в Ubuntu
 
-Откройте **Ubuntu** через меню «Пуск». Выполните команды:
+Откройте **Ubuntu** через меню «Пуск». В терминале перейдите в любую папку, где хотите хранить проект, и выполните команды:
 
 ```bash
-mkdir -p ~/projects
-cd ~/projects
-git clone https://github.com/Nihaochingiz/tupilka-python.git tupilka
-cd tupilka
-docker compose --profile online up --build -d --wait web public-web
+git clone https://github.com/Nihaochingiz/tupilka-python.git
+cd tupilka-python
+bash start-funnel.sh
 ```
 
-Если команды `git` нет, установите Git через `sudo apt update && sudo apt install -y git`. Если проект уже скачан, перейдите в `~/projects/tupilka` и выполните `git pull --ff-only` перед запуском контейнеров.
+Если проект уже скачан, перейдите в папку, созданную при клонировании, и выполните только `bash start-funnel.sh`. Можно выбрать любое имя папки при клонировании. Скрипт сам определит путь к проекту, дистрибутив и пользователя WSL, запустит контейнеры и откроет Funnel. Если команды `git` нет, установите Git через `sudo apt update && sudo apt install -y git`.
 
-### 3. Запустите Funnel в PowerShell
+Если Tailscale покажет ссылку для активации Funnel, откройте её и подтвердите включение. Если скрипт уже завершился, снова выполните `bash start-funnel.sh` из этой же папки.
 
-Откройте **PowerShell** в Windows. Команды найдут проект в домашней папке вашего пользователя Ubuntu:
+### 3. Создайте комнату и отправьте приглашение
 
-```powershell
-$linuxUser = (wsl.exe -d Ubuntu -- whoami).Trim()
-$projectPath = (wsl.exe -d Ubuntu -- bash -lc 'cd ~/projects/tupilka && pwd').Trim()
-$scriptPath = (wsl.exe -d Ubuntu -- wslpath -w "$projectPath/start-funnel.ps1").Trim()
-powershell.exe -NoProfile -ExecutionPolicy Bypass -File $scriptPath -LinuxUser $linuxUser -ProjectPath $projectPath
-```
-
-При первом запуске Tailscale может предложить включить Funnel. Откройте ссылку из вывода, подтвердите включение и повторите последнюю команду, если скрипт уже завершился. Скрипт также запускает контейнеры, если вы пропустили эту команду в Ubuntu.
-
-### 4. Создайте комнату и отправьте приглашение
-
-1. Откройте ссылку из блока **Адрес ведущего** в PowerShell. Введите имя и нажмите **Создать комнату**.
+1. Откройте ссылку из блока **Адрес ведущего** в терминале Ubuntu. Введите имя и нажмите **Создать комнату**.
 2. Если поле **Публичный HTTPS-адрес** пустое, вставьте адрес `https://…ts.net` из блока **Что куда вставить**.
-3. Нажмите **Скопировать приглашение** и отправьте полученную ссылку друзьям. Если нужна полная ссылка ещё и в PowerShell, вставьте туда текущий адрес вкладки ведущего после создания комнаты.
+3. Нажмите **Скопировать приглашение** и отправьте полученную ссылку друзьям. Если нужна полная ссылка ещё и в терминале Ubuntu, вставьте туда текущий адрес вкладки ведущего после создания комнаты.
 4. Когда подключатся игроки, выберите темы, время на ответ и паузу после показа ответа. Нажмите **Начать матч**. В комнате могут играть от 2 до 8 человек вместе с ведущим.
 
 Компьютер ведущего, Tailscale и Docker должны работать весь матч. После игры выполните в PowerShell команду остановки Funnel, которую вывел скрипт. Чтобы остановить контейнеры, выполните `docker compose --profile online down` в папке проекта внутри Ubuntu. [Документация Tailscale Funnel](https://tailscale.com/docs/reference/tailscale-cli/funnel)
