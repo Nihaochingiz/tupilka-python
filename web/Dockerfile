@@ -5,7 +5,9 @@ RUN npm ci --no-audit --no-fund
 COPY index.html .
 COPY public public
 COPY src src
+ARG VITE_HOSTED_ONLINE=false
 RUN npm run build
 FROM nginx:alpine
-COPY nginx.conf /etc/nginx/conf.d/default.conf
+ARG NGINX_CONFIG=nginx.conf
+COPY ${NGINX_CONFIG} /etc/nginx/conf.d/default.conf
 COPY --from=builder /app/dist /usr/share/nginx/html

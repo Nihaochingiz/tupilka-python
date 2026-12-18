@@ -4,6 +4,7 @@ import { TopicPicker } from "./TopicPicker";
 
 const params = new URLSearchParams(location.search);
 const guestPage = location.pathname === "/join";
+const hostedOnline = import.meta.env.VITE_HOSTED_ONLINE === "true";
 const roomParam = params.get("room") || "";
 const savedToken = id => sessionStorage.getItem("tupilka-online:" + id);
 const newToken = () => crypto.randomUUID() + crypto.randomUUID();
@@ -71,7 +72,9 @@ export function Online() {
   const [seconds,setSeconds] = useState("20");
   const [reviewSeconds,setReviewSeconds] = useState("10");
   const [copied,setCopied] = useState(false);
-  const invite = room?.host ? inviteLink(tunnel,room.id) : "";
+  const invite = room?.host
+    ? hostedOnline ? new URL("/join?room="+room.id,location.origin).href : inviteLink(tunnel,room.id)
+    : "";
   const count = settings?.categories.reduce((total,topic)=>total+(selected.includes(topic.id)?topic.count:0),0) ?? 0;
 
   const accept = useCallback(data=>{
@@ -96,7 +99,7 @@ export function Online() {
 
   useEffect(()=>{
     const supplied = params.get("tunnel");
-    if (supplied && inviteLink(supplied,"")) sessionStorage.setItem("tupilka-tunnel",supplied);
+    if (!hostedOnline && supplied && inviteLink(supplied,"")) sessionStorage.setItem("tupilka-tunnel",supplied);
   },[]);
 
   const hostLobby = Boolean(room?.host && !room.match);
@@ -227,7 +230,7 @@ export function Online() {
     <header>
       <h1>Tupilka онлайн</h1>
       <p>Каждый игрок отвечает со своего устройства.</p>
-      {!guestPage && <a href="/">Игра на одном экране</a>}
+      {!guestPage && !hostedOnline && <a href="/">Игра на одном экране</a>}
     </header>
     {message && <p className="error" role="alert">{message}</p>}
     {connection && <p role="status">{connection}</p>}
@@ -247,19 +250,19 @@ export function Online() {
           {player.name}{player.slot === room.you ? " · ты" : ""}{player.slot === "left" ? " · ведущий" : ""}
         </li>)}</ol>
         {room.host ? <div className="stack">
-          <label>Адрес Quick Tunnel
+          {!hostedOnline && <label>Адрес Quick Tunnel
             <input value={tunnel} placeholder="https://….trycloudflare.com"
               onChange={event=>{
                 setTunnel(event.target.value);
                 sessionStorage.setItem("tupilka-tunnel",event.target.value);
                 setCopied(false);
               }}/>
-          </label>
+          </label>}
           {invite && <>
             <label>Ссылка для друзей<input readOnly value={invite} onFocus={event=>event.target.select()}/></label>
             <button className="secondary" onClick={copyInvite}>{copied ? "Скопировано" : "Скопировать приглашение"}</button>
           </>}
-          {!invite && <p>Вставь HTTPS-адрес, который вывел запуск туннеля.</p>}
+          {!hostedOnline && !invite && <p>Вставь HTTPS-адрес, который вывел запуск туннеля.</p>}
         </div> : <p>Ведущий начнёт матч, когда все соберутся.</p>}
       </section>
       {room.host && <section className="panel">
