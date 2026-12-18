@@ -34,6 +34,22 @@ docker compose up --build -d --wait
 
 [Деплой Docker Compose в Timeweb](https://timeweb.cloud/docs/apps/deploying-with-docker-compose) · [Подключение PostgreSQL](https://timeweb.cloud/docs/dbaas/postgresql/connect-to-database)
 
+## Онлайн-матч через Tailscale Funnel на Windows
+
+Установите [Tailscale для Windows](https://tailscale.com/docs/install/windows), войдите в аккаунт и запустите Docker Desktop с интеграцией WSL для Ubuntu. Откройте PowerShell и выполните команду для проекта в `/home/gaijin/projects/tupilka`.
+
+```powershell
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File "\\wsl.localhost\Ubuntu\home\gaijin\projects\tupilka\start-funnel.ps1"
+```
+
+Если проект лежит в другом месте, укажите путь к скрипту и передайте параметры `-Distro`, `-LinuxUser` и `-ProjectPath`. Если порт 443 уже занят другим сервисом Tailscale, запустите скрипт с параметром `-FunnelPort 8443`. При первом запуске подтвердите включение Funnel по ссылке, которую покажет Tailscale. Если команда завершилась после показа ссылки активации, запустите скрипт ещё раз после подтверждения.
+
+1. В выводе скрипта откройте **Адрес ведущего**. Поле **Публичный HTTPS-адрес** уже заполнится адресом Funnel. При необходимости вставьте туда адрес из блока **Что куда вставить**.
+2. Введите имя и нажмите **Создать комнату**, затем **Скопировать приглашение**. Ссылка вида `https://компьютер.сеть.ts.net/join?room=…` открывает вход в вашу комнату. Друзьям достаточно браузера.
+3. Чтобы вывести полную ссылку для друзей и в PowerShell, вставьте туда текущий адрес вкладки ведущего после создания комнаты. Enter без адреса завершает скрипт, а Funnel продолжает работать в фоне.
+
+После игры выполните команду остановки, которую вывел скрипт. Компьютер ведущего, Tailscale и Docker должны работать весь матч. [Документация Tailscale Funnel](https://tailscale.com/docs/reference/tailscale-cli/funnel)
+
 ## Онлайн-матч через Cloudflare Quick Tunnel
 
 На Windows с запущенным Docker Desktop выполните в PowerShell:
@@ -56,7 +72,7 @@ bash start-online.sh
 
 Туннель публикует только страницу входа и действия гостя. Редактор вопросов, локальная история и управление комнатой доступны из локального интерфейса. Любой, кто получил приглашение, может занять свободное место до начала матча.
 
-Компьютер ведущего и Docker должны работать весь матч. Quick Tunnel даёт временный адрес, поэтому после перезапуска туннеля нужно разослать новое приглашение. Для остановки публичного доступа выполните `docker compose stop tunnel`. Если туннель уже запущен, адрес можно посмотреть через `docker compose logs tunnel` и вставить в комнате вручную.
+Компьютер ведущего и Docker должны работать весь матч. Quick Tunnel даёт временный адрес, поэтому после перезапуска туннеля нужно разослать новое приглашение. Для остановки публичного доступа выполните `docker compose stop tunnel`. Если туннель уже запущен, адрес можно посмотреть через `docker compose logs tunnel` и вставить вручную в поле «Публичный HTTPS-адрес».
 
 [Документация Cloudflare Quick Tunnel](https://developers.cloudflare.com/tunnel/get-started/quick-tunnels/)
 

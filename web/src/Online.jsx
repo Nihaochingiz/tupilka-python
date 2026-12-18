@@ -11,7 +11,7 @@ const newToken = () => crypto.randomUUID() + crypto.randomUUID();
 
 function inviteLink(tunnel, room) {
   const clean = tunnel.trim().replace(/\/$/, "");
-  return /^https:\/\/[a-z\d-]+\.trycloudflare\.com$/i.test(clean)
+  return /^https:\/\/(?:[a-z\d-]+\.trycloudflare\.com|(?:[a-z\d-]+\.)+ts\.net(?::(?:443|8443|10000))?)$/i.test(clean)
     ? clean + "/join?room=" + room
     : "";
 }
@@ -250,8 +250,8 @@ export function Online() {
           {player.name}{player.slot === room.you ? " · ты" : ""}{player.slot === "left" ? " · ведущий" : ""}
         </li>)}</ol>
         {room.host ? <div className="stack">
-          {!hostedOnline && <label>Адрес Quick Tunnel
-            <input value={tunnel} placeholder="https://….trycloudflare.com"
+          {!hostedOnline && <label>Публичный HTTPS-адрес
+            <input value={tunnel} placeholder="https://…"
               onChange={event=>{
                 setTunnel(event.target.value);
                 sessionStorage.setItem("tupilka-tunnel",event.target.value);
@@ -262,7 +262,7 @@ export function Online() {
             <label>Ссылка для друзей<input readOnly value={invite} onFocus={event=>event.target.select()}/></label>
             <button className="secondary" onClick={copyInvite}>{copied ? "Скопировано" : "Скопировать приглашение"}</button>
           </>}
-          {!hostedOnline && !invite && <p>Вставь HTTPS-адрес, который вывел запуск туннеля.</p>}
+          {!hostedOnline && !invite && <p>Вставь HTTPS-адрес из вывода Cloudflare Quick Tunnel или Tailscale Funnel.</p>}
         </div> : <p>Ведущий начнёт матч, когда все соберутся.</p>}
       </section>
       {room.host && <section className="panel">
