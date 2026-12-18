@@ -1,3 +1,4 @@
+import { Review } from "./Review";
 import React, { useCallback, useEffect, useRef, useState } from "react";
 import { createRoot } from "react-dom/client";
 import { api } from "./api";
@@ -27,23 +28,15 @@ function winner(names,scores) {
 }
 
 function Player({side,match,pending,onAnswer}) {
-  const {question, names, scores, answers, answered} = match;
+  const {question, names, scores, answered} = match;
   const locked = answered[side] || pending || match.phase!=="playing";
-  const incorrect = match.phase==="review" && answers[side]!==null && answers[side]!==question.correct;
-  const status = match.phase==="review"
-    ? answers[side]===null ? "Время вышло" : answers[side]===question.correct ? "Верно · +100" : "Неправильный ответ"
-    : answered[side] ? "Ответ принят" : pending ? "Отправляем ответ…" : "Выбирайте ответ";
+  const status = answered[side] ? "Ответ принят" : pending ? "Отправляем ответ…" : "Выбирайте ответ";
   return <section className={"panel player "+side} aria-label={"Игрок "+(slots.indexOf(side)+1)}>
-    <h2>{names[side]}</h2><div className="score">{scores[side]} очков</div><p className={incorrect ? "answer-status wrong-status" : "answer-status"} aria-live="polite">{incorrect && "✕ "}{status}</p>
-    {question.choices.map((choice,index)=>{
-      const feedback = question.correct===index ? " correct" : answers?.[side]===index ? " wrong" : "";
-      return <button key={index} className={"choice"+feedback} disabled={locked} onClick={()=>onAnswer(side,index)}>
-        <kbd>{layouts[side][index][1]}</kbd>
-        <span>{feedback && <span className="answer-marker" aria-label={feedback===" wrong" ? "Неправильно" : "Правильно"}>
-          {feedback===" wrong" ? "✕ " : "✓ "}
-        </span>}{choice}</span>
-      </button>;
-    })}
+    <h2>{names[side]}</h2><div className="score">{scores[side]} очков</div><p className="answer-status" aria-live="polite">{status}</p>
+    {question.choices.map((choice,index)=>
+      <button key={index} className="choice" disabled={locked} onClick={()=>onAnswer(side,index)}>
+        <kbd>{layouts[side][index][1]}</kbd><span>{choice}</span>
+      </button>)}
   </section>;
 }
 
@@ -69,11 +62,12 @@ function App() {
   const accept = useCallback(data=>{
     const current = matchRef.current;
     if(current?.id===data.id && data.version<current.version) return;
-    if(current?.id===data.id && data.round===current.round && current.phase==="playing") {
-      data.endsAt = Math.min(current.endsAt, performance.now()+data.remaining_ms);
-    } else data.endsAt = performance.now()+data.remaining_ms;
+    const remainingMs = data.phase === "playing" ? data.remaining_ms : data.review_remaining_ms ?? 0;
+    const proposed = performance.now() + remainingMs;
+    data.endsAt = current?.id === data.id && current.round === data.round && current.phase === data.phase
+      ? Math.min(current.endsAt, proposed) : proposed;
     matchRef.current = data;
-    setRemaining(data.phase === "playing" ? Math.max(0, Math.ceil((data.endsAt-performance.now())/1000)) : 0);
+    setRemaining(Math.max(0, Math.ceil((data.endsAt-performance.now())/1000)));
     setMatch(data);
     sessionStorage.setItem("split-spark-match", data.id);
   },[]);
@@ -92,10 +86,11 @@ function App() {
     if (!match || match.phase==="finished") api("/history").then(setHistory).catch(e=>setError(e.message));
   },[match]);
   useEffect(()=>{
-    if (match?.phase!=="playing") return;
+    if (match?.phase!=="playing" && match?.review_remaining_ms == null) return;
     let fetching=false;
     let nextFetch=0;
     const timer=setInterval(async ()=>{
+      if (matchRef.current !== match) return;
       const time = Math.max(0,Math.ceil((match.endsAt-performance.now())/1000));
       setRemaining(time);
       if (time!==0 || fetching || performance.now()<nextFetch) return;
@@ -125,13 +120,17 @@ function App() {
 
   const next = useCallback(async () => {
     const current = matchRef.current;
-    if (current?.phase !== "review" || advancing.current) return;
+    if (current?.phase !== "review" || current.review_remaining_ms != null || advancing.current) return;
     advancing.current = true;
     setBusy(true);setError("");
-    try {accept(await api("/matches/"+current.id+"/next","POST",{round:current.round}));}
+    try {
+      const result = await api("/matches/"+current.id+"/next","POST",{round:current.round});
+      if (matchRef.current?.id === current.id) accept(result);
+    }
     catch(e) {setError(e.message);}
     finally {advancing.current = false;setBusy(false);}
   },[accept]);
+
 
   useEffect(()=>{
     function onKey(event) {
@@ -191,7 +190,7 @@ function App() {
     if (!length.valid) return;
     const values = Object.fromEntries(new FormData(event.currentTarget));
     setBusy(true);setError("");
-    try {accept(await api("/matches","POST",{players:playerNames.slice(0,playerCount),seconds:Number(values.seconds),categories:selected,question_count:length.count}));}
+    try {accept(await api("/matches","POST",{players:playerNames.slice(0,playerCount),seconds:Number(values.seconds),review_seconds:Number(values.reviewSeconds),categories:selected,question_count:length.count}));}
     catch(e) {setError(e.message);} finally {setBusy(false);}
   }
   function toggleTopic(id) {
@@ -219,6 +218,7 @@ function App() {
           </label>)}
         </div>
         <label>Время на ответ, секунды<input name="seconds" type="number" min="5" max="180" required defaultValue="20"/></label>
+        <label>Разбор ответов, секунды<input name="reviewSeconds" type="number" min="3" max="60" required defaultValue="10"/></label>
         <TopicPicker topics={topics} selected={selected} onToggle={toggleTopic}
           length={length} requested={requestedLength} onLengthChange={setRequestedLength}/>
         <button disabled={busy || !length.valid}>Начать матч</button>
@@ -233,11 +233,16 @@ function App() {
         <h2>{match.question.prompt}</h2>
         {match.phase==="playing" && <><p>{remaining} с</p><progress className="clock" max={match.seconds} value={remaining} aria-label="Оставшееся время"/></>}
       </section>
-      <p className="gamepad-hint">Xbox: A, B, X, Y — варианты по порядку. Start — дальше после показа ответов.</p>
+      {match.phase==="playing" ? <>
+      <p className="gamepad-hint">Xbox: A, B, X, Y — варианты по порядку.</p>
       <div className="arena" data-players={activeSlots(match.names).length}>{activeSlots(match.names).map(side=><Player key={side} side={side} match={match} pending={pendingRef.current[side]} onAnswer={answer}/>)}</div>
-      {match.phase==="review" && <button className="next" disabled={busy} onClick={next} aria-keyshortcuts="Enter Space">
+      </> : <section className="panel online-round">
+      <Review match={match}/>
+      {match.review_remaining_ms != null
+        ? <p className="review-count">{match.round===match.total ? "Итоги через" : "Следующий раунд через"} {remaining} с</p>
+        : <button className="next" disabled={busy} onClick={next} aria-keyshortcuts="Enter Space">
         {match.round===match.total ? "Итоги матча" : "Следующий раунд"}
-      </button>}
+      </button>}</section>}
     </>}
     {!loading && !match && <QuestionEditor topics={topics} onSaved={refreshTopics}/>}
     {(!match || match.phase==="finished") && history.length>0 && <section className="panel history">

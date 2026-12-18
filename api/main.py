@@ -6,10 +6,10 @@ from psycopg.types.json import Jsonb
 from fastapi.responses import PlainTextResponse
 
 from db import create_app, db
-from questions import LEGACY_THEME_NAMES, QUESTION_SCHEMA, QUESTIONS_PER_CATEGORY, THEMES, deck, seed_questions
+from questions import LEGACY_THEME_NAMES, QUESTION_SCHEMA, THEMES, deck, seed_questions
 from question_input import QuestionInput, ImportInput, save_questions, parse_tsv, TEMPLATE
 
-from game import (Category, Choice, DEFAULT_SECONDS, Input, Name, PLAYER_SLOTS, QuestionCount, RoundInput, Seconds, Slot,
+from game import (Category, Choice, DEFAULT_SECONDS, MAX_QUESTIONS, Input, Name, PLAYER_SLOTS, QuestionCount, RoundInput, Seconds, Slot,
                   advance_round, expire, new_match, record_answer, utcnow, view_match)
 from online import SCHEMA as ONLINE_SCHEMA, router as online_router
 
@@ -34,6 +34,7 @@ class MatchInput(Input):
     )
     seconds: Seconds = DEFAULT_SECONDS
     question_count: QuestionCount | None = None
+    review_seconds: int = Field(default=10, ge=3, le=60, strict=True)
 
     @model_validator(mode="after")
     def select_names(self):
@@ -72,8 +73,8 @@ def quiz_settings():
             for row in connection.execute("SELECT category, count(*) AS total FROM questions GROUP BY category")
         }
     return {
-        "questions_per_match": QUESTIONS_PER_CATEGORY,
-        "questions_per_category": QUESTIONS_PER_CATEGORY,
+        "questions_per_match": MAX_QUESTIONS,
+        "questions_per_category": MAX_QUESTIONS,
         "categories": [{"id": key, "name": THEMES.get(key, LEGACY_THEME_NAMES.get(key, key)), "count": count} for key, count in sorted(counts.items())],
     }
 
@@ -100,7 +101,7 @@ def start(payload: MatchInput):
         questions = deck(connection, payload.categories, payload.question_count)
         now = utcnow()
         names = dict(zip(PLAYER_SLOTS, payload.players))
-        state = new_match(names, questions, payload.seconds, now)
+        state = new_match(names, questions, payload.seconds, now, review_seconds=payload.review_seconds)
         connection.execute("INSERT INTO matches (id, state) VALUES (%s, %s)", (match_id, Jsonb(state)))
     return view_match(match_id, state, now)
 
@@ -135,8 +136,12 @@ def advance(match_id: UUID, payload: RoundInput):
         state = load_match(connection, match_id)
         now = utcnow()
         if state["round"] == payload.round and state["phase"] == "review":
-            advance_round(state, now)
-            persist(connection, match_id, state)
+            if state.get("review_deadline"):
+                if expire(state, now):
+                    persist(connection, match_id, state)
+            else:
+                advance_round(state, now)
+                persist(connection, match_id, state)
     return view_match(match_id, state, now)
 
 

@@ -147,7 +147,7 @@ def start(room_id: UUID4, payload: Settings, token: Token):
                 raise HTTPException(409, "Дождитесь хотя бы одного друга")
             questions = deck(connection, payload.categories, payload.question_count)
             state["match"] = new_match(names, questions, payload.seconds, utcnow(),
-                                       review_seconds=payload.review_seconds)
+                                       review_seconds=payload.review_seconds, lead_seconds=2)
             save(connection, room_id, state)
     return view(room_id, state, slot, utcnow())
 

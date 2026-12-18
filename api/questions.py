@@ -2,6 +2,8 @@ from random import sample, shuffle
 
 from fastapi import HTTPException
 
+from game import MAX_QUESTIONS
+
 THEMES = {
     "math": "Школьная математика",
     "history": "История",
@@ -35,7 +37,6 @@ THEMES = {
     "movie_heroes": "Герои фильмов",
     "tv_ads": "Телевидение и реклама",
 }
-QUESTIONS_PER_CATEGORY = 30
 
 # Each entry has a prompt, the correct answer, and three distractors.
 LEGACY_THEME_NAMES = {"winter_holidays": "Новый год и Рождество"}
@@ -1102,8 +1103,8 @@ def deck(connection, categories, question_count=None):
         pools[row["category"]].append(row)
     if any(not pool for pool in pools.values()):
         raise HTTPException(422, "Выберите существующие темы")
-    available = len(rows)
-    limit = min(available, QUESTIONS_PER_CATEGORY * len(categories)) if question_count is None else question_count
+    available = min(MAX_QUESTIONS, len(rows))
+    limit = available if question_count is None else question_count
     if limit > available:
         raise HTTPException(422, f"В выбранных темах доступно {available} вопросов")
 

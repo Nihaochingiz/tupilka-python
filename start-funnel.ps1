@@ -18,7 +18,7 @@ if ($tailscale) {
 }
 
 $wslArgs = @('-d', $Distro, '-u', $LinuxUser, '--cd', $ProjectPath, '--')
-& wsl.exe @wslArgs docker compose --profile online up --build -d --wait web public-web
+& wsl.exe @wslArgs docker compose --profile online up --build -d --wait api web public-web
 if ($LASTEXITCODE -ne 0) { throw 'Не удалось запустить Tupilka. Проверьте Docker Desktop и интеграцию с WSL.' }
 
 function Get-LocalPort([string]$Service) {

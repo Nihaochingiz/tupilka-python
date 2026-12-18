@@ -1,3 +1,4 @@
+import { Review } from "./Review";
 import React, { useCallback, useEffect, useRef, useState } from "react";
 import { api } from "./api";
 import { matchLength, TopicPicker } from "./TopicPicker";
@@ -16,39 +17,34 @@ function inviteLink(tunnel, room) {
     : "";
 }
 
-function OnlineRound({room,remaining,busy,onAnswer,onNext}) {
+function OnlineRound({room, remaining, busy, onAnswer, onNext}) {
   const {match, you, host} = room;
-  const {question, phase} = match;
+  const {question, phase, round, total, seconds} = match;
   const review = phase === "review";
-  const timedReview = match.review_remaining_ms != null;
-  const picked = match.answers?.[you];
+  const preparing = !review && remaining > seconds;
   const answered = match.answered[you];
   return <section className="panel online-round">
     <div className="prompt">
-      <p>Раунд {match.round} из {match.total}</p>
-      <h2>{question.prompt}</h2>
-      {!review && <><p>{remaining} с</p><progress className="clock" max={match.seconds} value={remaining}/></>}
+      <p>Раунд {round} из {total}</p>
+      <h2>{preparing ? "Приготовьтесь · " + (remaining - seconds) : question.prompt}</h2>
+      {!review && !preparing && <><p>{remaining} с</p>
+        <progress key={round} className="clock" max={seconds} value={remaining}/></>}
     </div>
-    <p role="status">{review
-      ? (picked === null ? "Время вышло" : picked === question.correct ? "✓ Верно · +100" : "✕ Неправильный ответ")
-      : answered ? "Ответ принят. Ждём остальных…" : "Выбери ответ"}</p>
-    <div className="online-answers">
-      {question.choices.map((choice,index)=>{
-        const correct = review && index === question.correct;
-        const wrong = review && !correct && picked === index;
-        return <button key={index} className={"choice" + (correct ? " correct" : wrong ? " wrong" : "")}
-          disabled={busy || review || answered || remaining === 0} onClick={()=>onAnswer(index)}>
-          <kbd>{index+1}</kbd>{correct ? "✓ " : wrong ? "✕ " : ""}{choice}
-        </button>;
-      })}
-    </div>
-    {review && (timedReview
-      ? <p className="next">{match.round === match.total ? "Итоги через" : "Следующий раунд через"} {remaining} с</p>
-      : host
-      ? <button className="next" disabled={busy} onClick={onNext}>
-          {match.round === match.total ? "Итоги матча" : "Следующий раунд"}
-        </button>
-      : <p>Ждём ведущего…</p>)}
+    {review ? <>
+      <Review match={match} you={you}/>
+      {match.review_remaining_ms != null
+        ? <p className="review-count">{round === total ? "Итоги через" : "Следующий раунд через"} {remaining} с</p>
+        : host ? <button className="next" disabled={busy} onClick={onNext}>
+          {round === total ? "Итоги матча" : "Следующий раунд"}
+        </button> : <p>Ждём решения ведущего…</p>}
+    </> : !preparing && <>
+      <p role="status">{answered ? "Ответ принят. Ждём остальных…" : "Выбери ответ"}</p>
+      <div className="online-answers">
+        {question.choices.map((choice,index)=>
+          <button key={index} className="choice" disabled={busy || answered || remaining === 0}
+            onClick={()=>onAnswer(index)}><kbd>{index+1}</kbd>{choice}</button>)}
+      </div>
+    </>}
   </section>;
 }
 
@@ -85,13 +81,14 @@ export function Online() {
       if (!data.match && current.players.length > data.players.length) return;
     }
     const match = data.match;
-    const remainingMs = match?.phase === "playing" ? match.remaining_ms : match?.review_remaining_ms;
+    const remainingMs = match?.phase === "playing" ? match.remaining_ms + (match.starts_in_ms ?? 0) : match?.review_remaining_ms;
     if (remainingMs != null) {
       const proposed = performance.now() + remainingMs;
       deadline.current = current?.id === data.id && current.match?.phase === match.phase && current.match.round === match.round
         ? Math.min(proposed,deadline.current) : proposed;
       setRemaining(Math.max(0,Math.ceil((deadline.current-performance.now())/1000)));
     } else {
+      deadline.current = 0;
       setRemaining(0);
     }
     latest.current = data;
@@ -119,7 +116,7 @@ export function Online() {
         if (!active) return;
         accept(data);
         setConnection("");
-        later(data.match?.phase === "finished" ? 3500 : 800);
+        later(data.match?.phase === "finished" ? 3500 : data.match?.starts_in_ms ? 250 : 700);
       } catch (error) {
         if (!active) return;
         if (error.status === 401 || error.status === 404) {
@@ -144,7 +141,7 @@ export function Online() {
     if (!countingDown) return;
     const timer = setInterval(()=>setRemaining(Math.max(0,Math.ceil((deadline.current-performance.now())/1000))),150);
     return ()=>clearInterval(timer);
-  },[countingDown]);
+  },[countingDown,room?.match?.round,room?.match?.phase]);
 
   const mutate = useCallback(async (operation,data)=>{
     if (!identity || request.current) return;
@@ -160,7 +157,8 @@ export function Online() {
 
   const answer = useCallback(choice=>{
     const current = latest.current;
-    if (current?.match?.phase === "playing" && !current.match.answered[current.you] && performance.now()<deadline.current)
+    if (current?.match?.phase === "playing" && !current.match.answered[current.you] &&
+        performance.now() >= deadline.current - current.match.seconds * 1000 && performance.now()<deadline.current)
       mutate("answer",{round:current.match.round,choice});
   },[mutate]);
 
@@ -294,7 +292,7 @@ export function Online() {
         <h2>Итоги матча</h2>
         <p>{resultText(room.players,match.scores)}</p>
         {room.host && <a href="/online">Создать новую комнату</a>}
-      </section> : <OnlineRound room={room} remaining={remaining} busy={busy} onAnswer={answer} onNext={next}/>}
+      </section> : <OnlineRound key={match.round} room={room} remaining={remaining} busy={busy} onAnswer={answer} onNext={next}/>}
     </>}
   </main>;
 }
