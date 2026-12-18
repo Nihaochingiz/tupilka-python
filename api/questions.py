@@ -1119,5 +1119,4 @@ def deck(connection, categories, question_count=None):
                            "correct": choices.index(row["choices"][0])})
             if len(result) == limit:
                 break
-    shuffle(result)
     return result
