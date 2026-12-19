@@ -9,14 +9,16 @@ export function matchLength(settings, selected, requested) {
   return {available, automatic, count, valid: Number.isSafeInteger(count) && count >= 1 && count <= available};
 }
 
-export function TopicPicker({topics, selected, onToggle, length, requested, onLengthChange, topicsDisabled = false}) {
+export function TopicPicker({topics, selected, onToggle, length, requested, onLengthChange, topicsDisabled = false, pickedBy}) {
   return <><fieldset className="topics">
     <legend>Темы матча</legend>
-    <p className="topics-hint">Выберите одну или несколько тем.</p>
+    <p className="topics-hint">{pickedBy ? "Отметьте свои темы. В матч попадёт выбор всех игроков." : "Выберите одну или несколько тем."}</p>
     <div className="topic-options">
       {topics.map(topic => <label className="topic-option" key={topic.id}>
         <input type="checkbox" disabled={topicsDisabled} checked={selected.includes(topic.id)} onChange={() => onToggle(topic.id)}/>
-        <span className="topic-name">{topic.name}</span>
+        <span className="topic-name">{topic.name}
+          {pickedBy?.has(topic.id) && <small className="topic-voters">Выбрали: {pickedBy.get(topic.id).join(", ")}</small>}
+        </span>
         <span className="topic-count">{topic.count}</span>
       </label>)}
     </div>

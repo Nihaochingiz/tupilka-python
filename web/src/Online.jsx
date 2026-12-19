@@ -48,10 +48,7 @@ function OnlineRound({room, remaining, busy, onAnswer, onNext}) {
       : host ? <button className="next" disabled={busy} onClick={onNext}>
         {round === total ? "Итоги матча" : "Следующий раунд"}
       </button> : <p>Ждём решения ведущего…</p>)}
-    {finished && <div className="online-result">
-      <strong>{resultText(room.players,match.scores)}</strong>
-      {host && <a href="/online">Создать новую комнату</a>}
-    </div>}
+    {finished && <OnlineResult players={room.players} scores={match.scores} host={host}/>}
   </section>;
 }
 
@@ -72,6 +69,10 @@ export function Online() {
   });
   const [settings,setSettings] = useState(null);
   const selected = room?.categories ?? [];
+  const topicPicks = room?.topic_picks ?? {};
+  const ownTopics = selected.filter(topic=>topicPicks[topic]?.includes(room.you));
+  const pickedBy = new Map(selected.map(topic=>[topic,
+    room.players.filter(player=>topicPicks[topic]?.includes(player.slot)).map(player=>player.name)]));
   const [seconds,setSeconds] = useState("20");
   const [reviewSeconds,setReviewSeconds] = useState("10");
   const [copied,setCopied] = useState(false);
@@ -228,7 +229,7 @@ export function Online() {
   }
 
   function toggle(topic) {
-    mutate("topics",{category:topic,selected:!selected.includes(topic)});
+    mutate("topics",{category:topic,selected:!ownTopics.includes(topic)});
   }
 
   const match = room?.match;
@@ -282,7 +283,7 @@ export function Online() {
             onChange={event=>setSeconds(event.target.value)}/></label>
           <label>Пауза после показа ответа, секунды<input type="number" min="3" max="60" required value={reviewSeconds}
             onChange={event=>setReviewSeconds(event.target.value)}/></label></>}
-          <TopicPicker topics={settings?.categories ?? []} selected={selected} onToggle={toggle}
+          <TopicPicker topics={settings?.categories ?? []} selected={ownTopics} onToggle={toggle} pickedBy={pickedBy}
             length={room.host ? length : null} requested={requestedLength} onLengthChange={setRequestedLength}
             topicsDisabled={busy}/>
           {room.host && <button disabled={busy || !length.valid || room.players.length<2}>Начать матч</button>}
@@ -305,8 +306,17 @@ export function Online() {
   </main>;
 }
 
-function resultText(players,scores) {
+function OnlineResult({players,scores,host}) {
   const best = Math.max(...Object.values(scores));
-  const names = players.filter(player=>scores[player.slot]===best).map(player=>player.name);
-  return (names.length===1 ? "Победитель — " : "Ничья · ") + names.join(", ");
+  const winners = players.filter(player=>scores[player.slot]===best).map(player=>player.name);
+  const tie = winners.length > 1;
+  return <section className="online-result" aria-live="polite">
+    <div className="fireworks" aria-hidden="true"><span/><span/><span/></div>
+    <div className="online-result-content">
+      <p>{tie ? "Ничья" : "Победитель"}</p>
+      <h2>{winners.join(", ")}</h2>
+      {!tie && <p>Ты просто охуенный! Умнее тебя никого нет. Вассерман курит в сторонке.</p>}
+      {host && <a href="/online">Создать новую комнату</a>}
+    </div>
+  </section>;
 }

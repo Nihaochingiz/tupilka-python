@@ -88,12 +88,21 @@ def save(connection, room_id, state):
     connection.execute("UPDATE online_rooms SET state = %s WHERE id = %s", (Jsonb(state), room_id))
 
 
+def topic_picks(state):
+    if "topic_picks" in state:
+        return state["topic_picks"]
+    # Older lobbies saved shared choices without the player who made them.
+    return {category: [PLAYER_SLOTS[0]] for category in state.get("categories", [])}
+
+
 def view(room_id, state, slot, now):
+    picks = topic_picks(state)
     return {
         "id": room_id, "you": slot, "host": slot == PLAYER_SLOTS[0],
         "capacity": len(ROOM_SLOTS),
         "revision": state.get("revision", 0),
-        "categories": state.get("categories", []),
+        "categories": list(picks),
+        "topic_picks": picks,
         "players": [{"slot": key, "name": state["members"][key]["name"]}
                     for key in ROOM_SLOTS if key in state["members"]],
         "match": view_match(room_id, state["match"], now) if state["match"] else None,
@@ -151,20 +160,29 @@ def set_topic(room_id: UUID4, payload: TopicInput, token: Token):
         slot = authorized(state, token)
         if state["match"]:
             raise HTTPException(409, "Матч уже начался")
-        categories = state.setdefault("categories", [])
-        if payload.selected and payload.category not in categories:
-            if len(categories) >= 200:
-                raise HTTPException(422, "Можно выбрать не больше 200 тем")
-            exists = connection.execute(
-                "SELECT 1 FROM questions WHERE category = %s LIMIT 1", (payload.category,),
-            ).fetchone()
-            if not exists:
-                raise HTTPException(422, "Эта тема недоступна")
-            categories.append(payload.category)
-            save(connection, room_id, state)
-        elif not payload.selected and payload.category in categories:
-            categories.remove(payload.category)
-            save(connection, room_id, state)
+        picks = topic_picks(state)
+        players = picks.get(payload.category, [])
+        if payload.selected == (slot in players):
+            return view(room_id, state, slot, utcnow())
+
+        if payload.selected:
+            if not players:
+                if len(picks) >= 200:
+                    raise HTTPException(422, "Можно выбрать не больше 200 тем")
+                exists = connection.execute(
+                    "SELECT 1 FROM questions WHERE category = %s LIMIT 1", (payload.category,),
+                ).fetchone()
+                if not exists:
+                    raise HTTPException(422, "Эта тема недоступна")
+            picks[payload.category] = [*players, slot]
+        else:
+            players.remove(slot)
+            if not players:
+                del picks[payload.category]
+
+        state["topic_picks"] = picks
+        state.pop("categories", None)
+        save(connection, room_id, state)
     return view(room_id, state, slot, utcnow())
 
 
@@ -177,7 +195,7 @@ def start(room_id: UUID4, payload: Settings, token: Token):
             names = {key: member["name"] for key, member in state["members"].items()}
             if len(names) < 2:
                 raise HTTPException(409, "Дождитесь хотя бы одного друга")
-            categories = state.get("categories", payload.categories)
+            categories = list(topic_picks(state)) if "topic_picks" in state or "categories" in state else payload.categories
             if set(categories) != set(payload.categories):
                 raise HTTPException(409, "Темы изменились. Проверьте выбор и запустите матч снова.")
             questions = deck(connection, categories, payload.question_count)

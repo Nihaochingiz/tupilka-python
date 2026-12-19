@@ -238,5 +238,52 @@ summary { cursor: pointer; color: var(--accent); font-weight: 700; }
 .online-scores .round-award { font-size: .85rem; font-weight: 650; color: var(--muted); }
 .online-scores .round-award.hit { color: #156044; }
 .online-scores .round-award.miss { color: #8d1834; }
-.online-result { display: flex; justify-content: space-between; flex-wrap: wrap; gap: .75rem; margin-top: 1rem; }
+.topic-voters {
+  display: block;
+  margin-top: .25rem;
+  color: var(--muted);
+  font-size: .75rem;
+  font-weight: 500;
+  overflow-wrap: anywhere;
+}
+.online-result {
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+  margin-top: 1rem;
+  padding: clamp(1.2rem, 4vw, 2rem);
+  border: 1px solid var(--tint-border);
+  border-radius: 1rem;
+  background: linear-gradient(120deg, var(--field), #fff5e3);
+  text-align: center;
+}
+.online-result-content { position: relative; z-index: 1; }
+.online-result h2 { font-size: clamp(1.65rem, 6vw, 3rem); color: var(--accent); overflow-wrap: anywhere; }
+.fireworks { position: absolute; inset: 0; pointer-events: none; }
+.fireworks span {
+  position: absolute;
+  width: 7rem;
+  aspect-ratio: 1;
+  border-radius: 50%;
+  background:
+    radial-gradient(circle, #bd7708 0 2px, transparent 3px) 50% 5% / 12% 12% no-repeat,
+    radial-gradient(circle, #ad3b67 0 2px, transparent 3px) 95% 36% / 12% 12% no-repeat,
+    radial-gradient(circle, #2456b1 0 2px, transparent 3px) 88% 73% / 12% 12% no-repeat,
+    radial-gradient(circle, #bd7708 0 2px, transparent 3px) 55% 97% / 12% 12% no-repeat,
+    radial-gradient(circle, #ad3b67 0 2px, transparent 3px) 16% 83% / 12% 12% no-repeat,
+    radial-gradient(circle, #2456b1 0 2px, transparent 3px) 4% 42% / 12% 12% no-repeat,
+    radial-gradient(circle, #087361 0 2px, transparent 3px) 18% 13% / 12% 12% no-repeat;
+  animation: firework 1.65s ease-out 3 both;
+}
+.fireworks span:nth-child(1) { left: 1%; top: -1rem; }
+.fireworks span:nth-child(2) { right: 2%; top: 0; animation-delay: .35s; }
+.fireworks span:nth-child(3) { right: 12%; bottom: -3rem; animation-delay: .65s; }
+@keyframes firework {
+  0% { opacity: 0; transform: scale(.2) rotate(-12deg); }
+  24% { opacity: .9; }
+  100% { opacity: 0; transform: scale(1.75) rotate(12deg); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .fireworks span { animation: none; opacity: .4; }
+}
 .online-answer-status { min-height: 1.55em; }
