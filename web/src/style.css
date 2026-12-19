@@ -234,3 +234,9 @@ summary { cursor: pointer; color: var(--accent); font-weight: 700; }
   .review-pick { grid-column: 1; }
   .review-row .points { grid-column: 2; grid-row: 1 / 3; }
 }
+
+.online-scores .round-award { font-size: .85rem; font-weight: 650; color: var(--muted); }
+.online-scores .round-award.hit { color: #156044; }
+.online-scores .round-award.miss { color: #8d1834; }
+.online-result { display: flex; justify-content: space-between; flex-wrap: wrap; gap: .75rem; margin-top: 1rem; }
+.online-answer-status { min-height: 1.55em; }

@@ -1,4 +1,3 @@
-import { Review } from "./Review";
 import React, { useCallback, useEffect, useRef, useState } from "react";
 import { api } from "./api";
 import { matchLength, TopicPicker } from "./TopicPicker";
@@ -21,30 +20,38 @@ function OnlineRound({room, remaining, busy, onAnswer, onNext}) {
   const {match, you, host} = room;
   const {question, phase, round, total, seconds} = match;
   const review = phase === "review";
-  const preparing = !review && remaining > seconds;
+  const finished = phase === "finished";
+  const revealed = review || finished;
+  const preparing = !revealed && remaining > seconds;
   const answered = match.answered[you];
   return <section className="panel online-round">
     <div className="prompt">
       <p>Раунд {round} из {total}</p>
       <h2>{preparing ? "Приготовьтесь · " + (remaining - seconds) : question.prompt}</h2>
-      {!review && !preparing && <><p>{remaining} с</p>
+      {!revealed && !preparing && <><p>{remaining} с</p>
         <progress key={round} className="clock" max={seconds} value={remaining}/></>}
     </div>
-    {review ? <>
-      <Review match={match} you={you}/>
-      {match.review_remaining_ms != null
-        ? <p className="review-count">{round === total ? "Итоги через" : "Следующий раунд через"} {remaining} с</p>
-        : host ? <button className="next" disabled={busy} onClick={onNext}>
-          {round === total ? "Итоги матча" : "Следующий раунд"}
-        </button> : <p>Ждём решения ведущего…</p>}
-    </> : !preparing && <>
-      <p role="status">{answered ? "Ответ принят. Ждём остальных…" : "Выбери ответ"}</p>
+    {!preparing && <>
+      <p className="online-answer-status" role="status">{!revealed && (answered ? "Ответ принят. Ждём остальных…" : "Выбери ответ")}</p>
       <div className="online-answers">
-        {question.choices.map((choice,index)=>
-          <button key={index} className="choice" disabled={busy || answered || remaining === 0}
-            onClick={()=>onAnswer(index)}><kbd>{index+1}</kbd>{choice}</button>)}
+        {question.choices.map((choice,index)=>{
+          const correct = revealed && index === question.correct;
+          const wrong = revealed && !correct && index === match.answers[you];
+          return <button key={index} className={"choice" + (correct ? " correct" : wrong ? " wrong" : "")}
+            disabled={busy || revealed || answered || remaining === 0}
+            onClick={()=>onAnswer(index)}><kbd>{index+1}</kbd>{choice}{correct && " · Верный ответ"}</button>;
+        })}
       </div>
     </>}
+    {review && (match.review_remaining_ms != null
+      ? <p className="review-count">{round === total ? "Итоги через" : "Следующий раунд через"} {remaining} с</p>
+      : host ? <button className="next" disabled={busy} onClick={onNext}>
+        {round === total ? "Итоги матча" : "Следующий раунд"}
+      </button> : <p>Ждём решения ведущего…</p>)}
+    {finished && <div className="online-result">
+      <strong>{resultText(room.players,match.scores)}</strong>
+      {host && <a href="/online">Создать новую комнату</a>}
+    </div>}
   </section>;
 }
 
@@ -64,7 +71,7 @@ export function Online() {
     return token ? {id:roomParam,token} : null;
   });
   const [settings,setSettings] = useState(null);
-  const [selected,setSelected] = useState([]);
+  const selected = room?.categories ?? [];
   const [seconds,setSeconds] = useState("20");
   const [reviewSeconds,setReviewSeconds] = useState("10");
   const [copied,setCopied] = useState(false);
@@ -78,7 +85,7 @@ export function Online() {
     const current = latest.current;
     if (current?.id === data.id) {
       if (current.match && (!data.match || current.match.version > data.match.version)) return;
-      if (!data.match && current.players.length > data.players.length) return;
+      if ((current.revision ?? 0) > (data.revision ?? 0)) return;
     }
     const match = data.match;
     const remainingMs = match?.phase === "playing" ? match.remaining_ms + (match.starts_in_ms ?? 0) : match?.review_remaining_ms;
@@ -100,10 +107,10 @@ export function Online() {
     if (!hostedOnline && supplied && inviteLink(supplied,"")) sessionStorage.setItem("tupilka-tunnel",supplied);
   },[]);
 
-  const hostLobby = Boolean(room?.host && !room.match);
+  const inLobby = Boolean(room && !room.match);
   useEffect(()=>{
-    if (hostLobby && !settings) api("/quiz").then(setSettings).catch(e=>setMessage(e.message));
-  },[hostLobby,settings]);
+    if (inLobby && !settings) api("/quiz").then(setSettings).catch(e=>setMessage(e.message));
+  },[inLobby,settings]);
 
   useEffect(()=>{
     if (!identity) return;
@@ -151,7 +158,7 @@ export function Online() {
     try {
       accept(await api("/online/rooms/"+identity.id+"/"+operation,"POST",data,identity.token));
     } catch (error) {
-      if (error.status !== 409 || operation === "start") setMessage(error.message);
+      if (error.status !== 409 || operation === "start" || operation === "topics") setMessage(error.message);
     } finally { request.current = false; setBusy(false); }
   },[identity,accept]);
 
@@ -221,7 +228,7 @@ export function Online() {
   }
 
   function toggle(topic) {
-    setSelected(current=>current.includes(topic) ? current.filter(entry=>entry!==topic) : [...current,topic]);
+    mutate("topics",{category:topic,selected:!selected.includes(topic)});
   }
 
   const match = room?.match;
@@ -264,35 +271,36 @@ export function Online() {
           {!hostedOnline && !invite && <p>Вставь HTTPS-адрес из вывода Cloudflare Quick Tunnel или Tailscale Funnel.</p>}
         </div> : <p>Ведущий начнёт матч, когда все соберутся.</p>}
       </section>
-      {room.host && <section className="panel">
-        <h2>Настройки матча</h2>
+      <section className="panel">
+        <h2>{room.host ? "Настройки матча" : "Выбор тем"}</h2>
         <form onSubmit={event=>{
           event.preventDefault();
-          if (length.valid) mutate("start",{categories:selected,seconds:Number(seconds),
+          if (room.host && length.valid) mutate("start",{categories:selected,seconds:Number(seconds),
             review_seconds:Number(reviewSeconds),question_count:length.count});
         }}>
-          <label>Время на ответ, секунды<input type="number" min="5" max="180" required value={seconds}
+          {room.host && <><label>Время на ответ, секунды<input type="number" min="5" max="180" required value={seconds}
             onChange={event=>setSeconds(event.target.value)}/></label>
           <label>Пауза после показа ответа, секунды<input type="number" min="3" max="60" required value={reviewSeconds}
-            onChange={event=>setReviewSeconds(event.target.value)}/></label>
+            onChange={event=>setReviewSeconds(event.target.value)}/></label></>}
           <TopicPicker topics={settings?.categories ?? []} selected={selected} onToggle={toggle}
-            length={length} requested={requestedLength} onLengthChange={setRequestedLength}/>
-          <button disabled={busy || !length.valid || room.players.length<2}>Начать матч</button>
+            length={room.host ? length : null} requested={requestedLength} onLengthChange={setRequestedLength}
+            topicsDisabled={busy}/>
+          {room.host && <button disabled={busy || !length.valid || room.players.length<2}>Начать матч</button>}
         </form>
-      </section>}
+      </section>
     </div>}
     {match && <>
       <section className="panel online-scores" aria-label="Счёт">
         {room.players.map(player=><div key={player.slot}>
           <span>{player.name}{player.slot===room.you ? " · ты" : ""}</span>
+          {match.answers && <span className={"round-award" + (match.awards[player.slot] ? " hit" : match.answers[player.slot] == null ? "" : " miss")}>
+            {match.awards[player.slot] ? "Верно · +" + match.awards[player.slot]
+              : match.answers[player.slot] == null ? "Время вышло" : "Неверно"}
+          </span>}
           <strong>{match.scores[player.slot]}</strong>
         </div>)}
       </section>
-      {match.phase==="finished" ? <section className="panel result">
-        <h2>Итоги матча</h2>
-        <p>{resultText(room.players,match.scores)}</p>
-        {room.host && <a href="/online">Создать новую комнату</a>}
-      </section> : <OnlineRound key={match.round} room={room} remaining={remaining} busy={busy} onAnswer={answer} onNext={next}/>}
+      <OnlineRound key={match.round} room={room} remaining={remaining} busy={busy} onAnswer={answer} onNext={next}/>
     </>}
   </main>;
 }

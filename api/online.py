@@ -49,6 +49,11 @@ class Settings(Input):
     review_seconds: int = Field(default=10, ge=3, le=60, strict=True)
 
 
+class TopicInput(Input):
+    category: Category
+    selected: bool
+
+
 class AnswerInput(RoundInput):
     choice: Choice
 
@@ -77,6 +82,7 @@ def authorized(state, token, *, host=False):
 
 
 def save(connection, room_id, state):
+    state["revision"] = state.get("revision", 0) + 1
     if state["match"]:
         state["match"]["version"] += 1
     connection.execute("UPDATE online_rooms SET state = %s WHERE id = %s", (Jsonb(state), room_id))
@@ -86,6 +92,8 @@ def view(room_id, state, slot, now):
     return {
         "id": room_id, "you": slot, "host": slot == PLAYER_SLOTS[0],
         "capacity": len(ROOM_SLOTS),
+        "revision": state.get("revision", 0),
+        "categories": state.get("categories", []),
         "players": [{"slot": key, "name": state["members"][key]["name"]}
                     for key in ROOM_SLOTS if key in state["members"]],
         "match": view_match(room_id, state["match"], now) if state["match"] else None,
@@ -136,6 +144,30 @@ def resume(room_id: UUID4, token: Token, response: Response):
     return view(room_id, state, slot, now)
 
 
+@router.post("/rooms/{room_id}/topics")
+def set_topic(room_id: UUID4, payload: TopicInput, token: Token):
+    with db() as connection:
+        state = room_state(connection, room_id)
+        slot = authorized(state, token)
+        if state["match"]:
+            raise HTTPException(409, "Матч уже начался")
+        categories = state.setdefault("categories", [])
+        if payload.selected and payload.category not in categories:
+            if len(categories) >= 200:
+                raise HTTPException(422, "Можно выбрать не больше 200 тем")
+            exists = connection.execute(
+                "SELECT 1 FROM questions WHERE category = %s LIMIT 1", (payload.category,),
+            ).fetchone()
+            if not exists:
+                raise HTTPException(422, "Эта тема недоступна")
+            categories.append(payload.category)
+            save(connection, room_id, state)
+        elif not payload.selected and payload.category in categories:
+            categories.remove(payload.category)
+            save(connection, room_id, state)
+    return view(room_id, state, slot, utcnow())
+
+
 @router.post("/rooms/{room_id}/start")
 def start(room_id: UUID4, payload: Settings, token: Token):
     with db() as connection:
@@ -145,7 +177,10 @@ def start(room_id: UUID4, payload: Settings, token: Token):
             names = {key: member["name"] for key, member in state["members"].items()}
             if len(names) < 2:
                 raise HTTPException(409, "Дождитесь хотя бы одного друга")
-            questions = deck(connection, payload.categories, payload.question_count)
+            categories = state.get("categories", payload.categories)
+            if set(categories) != set(payload.categories):
+                raise HTTPException(409, "Темы изменились. Проверьте выбор и запустите матч снова.")
+            questions = deck(connection, categories, payload.question_count)
             state["match"] = new_match(names, questions, payload.seconds, utcnow(),
                                        review_seconds=payload.review_seconds, lead_seconds=2)
             save(connection, room_id, state)
