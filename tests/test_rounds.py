@@ -8,10 +8,23 @@ from pydantic import ValidationError
 from game import expire, new_match, record_answer, utcnow, view_match
 from main import MatchInput
 from online import Settings
-from questions import deck
+from questions import QUESTION_BANK, THEMES, deck
 
 
 class RoundTests(unittest.TestCase):
+    def test_it_categories(self):
+        self.assertNotIn("it_basics", THEMES)
+        self.assertNotIn("it_basics", QUESTION_BANK)
+        prompts = set()
+        for category in ("it_systems", "it_dev"):
+            self.assertIn(category, THEMES)
+            self.assertEqual(len(QUESTION_BANK[category]), 20)
+            for prompt, *choices in QUESTION_BANK[category]:
+                self.assertEqual(len(choices), 4)
+                self.assertEqual(len(set(choices)), 4)
+                self.assertNotIn(prompt, prompts)
+                prompts.add(prompt)
+
     def test_limit(self):
         for model, extra in [(Settings, {}), (MatchInput, {"players": ["A"]})]:
             with self.assertRaises(ValidationError):

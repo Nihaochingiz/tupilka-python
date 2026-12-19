@@ -5,7 +5,9 @@ import { api } from "./api";
 import { QuestionEditor } from "./QuestionEditor";
 import { Online } from "./Online";
 import { matchLength, TopicPicker } from "./TopicPicker";
+import { ThemeSwitch } from "./ThemeSwitch";
 import "./style.css";
+import "./winter.css";
 
 const legacyCategories = {world:"География", science:"Наука", culture:"Культура", winter_holidays:"Новый год и Рождество"};
 const layouts = {
@@ -135,7 +137,8 @@ function App() {
   useEffect(()=>{
     function onKey(event) {
       if (event.altKey || event.ctrlKey || event.metaKey ||
-          event.target.closest("input,select,textarea,[contenteditable=true]")) return;
+          event.target.closest("input,select,textarea,[contenteditable=true]") ||
+          (event.target.closest(".theme-switch") && (event.key === "Enter" || event.code === "Space"))) return;
       if (matchRef.current?.phase === "review" && (event.key === "Enter" || event.code === "Space")) {
         event.preventDefault();
         if (!event.repeat) next();
@@ -252,4 +255,4 @@ function App() {
   </main>;
 }
 const online = ["/online", "/join"].includes(location.pathname);
-createRoot(document.getElementById("root")).render(online ? <Online/> : <App/>);
+createRoot(document.getElementById("root")).render(<><ThemeSwitch/>{online ? <Online/> : <App/>}</>);

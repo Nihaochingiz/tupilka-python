@@ -176,7 +176,8 @@ export function Online() {
   useEffect(()=>{
     function keydown(event) {
       if (event.repeat || event.altKey || event.ctrlKey || event.metaKey ||
-          event.target instanceof Element && event.target.closest("input,select,textarea,button")) return;
+          event.target instanceof Element && (event.target.closest("input,select,textarea,button") &&
+            !(event.target.closest(".theme-switch") && /^[1-4]$/.test(event.key)))) return;
       if (latest.current?.match?.phase === "playing" && /^[1-4]$/.test(event.key)) {
         event.preventDefault();
         answer(Number(event.key)-1);
@@ -236,7 +237,7 @@ export function Online() {
       <OnlineResult players={room.players} scores={match.scores} host={room.host} phrase={match.winner_phrase}/>
     </main>;
   }
-  return <main className="online">
+  return <main className={match ? "online in-match" : "online"}>
     <header>
       <h1>Tupilka онлайн</h1>
       <p>Каждый игрок отвечает со своего устройства.</p>

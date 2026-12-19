@@ -108,9 +108,9 @@ def save(connection, room_id, state):
 
 def topic_picks(state):
     if "topic_picks" in state:
-        return state["topic_picks"]
+        return {key: slots for key, slots in state["topic_picks"].items() if key != "it_basics"}
     # Older lobbies saved shared choices without the player who made them.
-    return {category: [PLAYER_SLOTS[0]] for category in state.get("categories", [])}
+    return {category: [PLAYER_SLOTS[0]] for category in state.get("categories", []) if category != "it_basics"}
 
 
 def view(room_id, state, slot, now):
