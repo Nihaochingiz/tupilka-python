@@ -231,7 +231,11 @@ export function Online() {
   }
 
   const match = room?.match;
-  const finished = match?.phase === "finished";
+  if (match?.phase === "finished") {
+    return <main className="online-finale">
+      <OnlineResult players={room.players} scores={match.scores} host={room.host} phrase={match.winner_phrase}/>
+    </main>;
+  }
   return <main className="online">
     <header>
       <h1>Tupilka онлайн</h1>
@@ -290,33 +294,58 @@ export function Online() {
       </section>
     </div>}
     {match && <>
-      {finished && <OnlineResult players={room.players} scores={match.scores} host={room.host} phrase={match.winner_phrase}/>}
       <section className="panel online-scores" aria-label="Счёт">
         {room.players.map(player=><div key={player.slot}>
           <span>{player.name}{player.slot===room.you ? " · ты" : ""}</span>
-          {!finished && match.answers && <span className={"round-award" + (match.awards[player.slot] ? " hit" : match.answers[player.slot] == null ? "" : " miss")}>
+          {match.answers && <span className={"round-award" + (match.awards[player.slot] ? " hit" : match.answers[player.slot] == null ? "" : " miss")}>
             {match.awards[player.slot] ? "Верно · +" + match.awards[player.slot]
               : match.answers[player.slot] == null ? "Время вышло" : "Неверно"}
           </span>}
           <strong>{match.scores[player.slot]}</strong>
         </div>)}
       </section>
-      {!finished && <OnlineRound key={match.round} room={room} remaining={remaining} busy={busy} onAnswer={answer} onNext={next}/>}
+      <OnlineRound key={match.round} room={room} remaining={remaining} busy={busy} onAnswer={answer} onNext={next}/>
     </>}
   </main>;
 }
 
+const confettiColors = ["#6749eb", "#ba37a6", "#f0a210", "#069290", "#ed5a74", "#2d6ae6"];
+
 function OnlineResult({players,scores,host,phrase}) {
   const best = Math.max(...Object.values(scores));
-  const winners = players.filter(player=>scores[player.slot]===best).map(player=>player.name);
+  const standings = [...players].sort((a,b)=>scores[b.slot]-scores[a.slot]);
+  const winners = standings.filter(player=>scores[player.slot]===best);
   const tie = winners.length > 1;
-  return <section className="online-result" aria-live="polite">
-    <div className="fireworks" aria-hidden="true"><span/><span/><span/></div>
-    <div className="online-result-content">
-      <p>{tie ? "Ничья" : "Победитель"}</p>
-      <h2>{winners.join(", ")}</h2>
-      {!tie && phrase && <p>{winners[0]}, {phrase}</p>}
-      {host && <a href="/online">Создать новую комнату</a>}
-    </div>
-  </section>;
+  const message = phrase && phrase.charAt(0).toLocaleUpperCase("ru") + phrase.slice(1);
+  return <>
+    <section className="online-result" aria-live="polite">
+      <div className="victory-confetti" aria-hidden="true">
+        {Array.from({length: 42}, (_,index)=><span key={index} style={{
+          "--x": ((index*37 + 3)%99) + "%",
+          "--y": ((index*23 + 4)%94) + "%",
+          "--delay": -(index%11)*.19 + "s",
+          "--rotation": (index*47)%360 + "deg",
+          backgroundColor: confettiColors[index%confettiColors.length],
+        }}/>)}
+      </div>
+      <div className="online-result-content">
+        <p className="victory-label">Итоги матча</p>
+        <div className="victory-medal" aria-hidden="true">
+          <span>✦</span><span>{tie ? "🏅" : "🏆"}</span><span>✦</span>
+        </div>
+        <h1>{tie ? "Ничья!" : "Поздравляем с победой!"}</h1>
+        <p className="victory-name">{winners.map(player=>player.name).join(", ")}</p>
+        {!tie && message && <p className="victory-phrase">{message}</p>}
+      </div>
+    </section>
+    <section className="panel victory-scores" aria-labelledby="final-scores">
+      <h2 id="final-scores">Итоговый счёт</h2>
+      <ol>
+        {standings.map(player=><li key={player.slot} className={scores[player.slot]===best ? "leader" : undefined}>
+          <span>{player.name}</span><strong>{scores[player.slot]}</strong>
+        </li>)}
+      </ol>
+      {host && <a className="victory-action" href="/online">Создать новую комнату</a>}
+    </section>
+  </>;
 }
