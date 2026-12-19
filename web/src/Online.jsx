@@ -333,7 +333,7 @@ function OnlineResult({players,scores,host,phrase}) {
         <div className="victory-medal" aria-hidden="true">
           <span>✦</span><span>{tie ? "🏅" : "🏆"}</span><span>✦</span>
         </div>
-        <h1>{tie ? "Ничья!" : "Поздравляем с победой!"}</h1>
+        <h1>{tie ? "Ничья!" : "Победитель"}</h1>
         <p className="victory-name">{winners.map(player=>player.name).join(", ")}</p>
         {!tie && message && <p className="victory-phrase">{message}</p>}
       </div>
