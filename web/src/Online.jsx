@@ -20,8 +20,7 @@ function OnlineRound({room, remaining, busy, onAnswer, onNext}) {
   const {match, you, host} = room;
   const {question, phase, round, total, seconds} = match;
   const review = phase === "review";
-  const finished = phase === "finished";
-  const revealed = review || finished;
+  const revealed = review;
   const preparing = !revealed && remaining > seconds;
   const answered = match.answered[you];
   return <section className="panel online-round">
@@ -48,7 +47,6 @@ function OnlineRound({room, remaining, busy, onAnswer, onNext}) {
       : host ? <button className="next" disabled={busy} onClick={onNext}>
         {round === total ? "Итоги матча" : "Следующий раунд"}
       </button> : <p>Ждём решения ведущего…</p>)}
-    {finished && <OnlineResult players={room.players} scores={match.scores} host={host} phrase={match.winner_phrase}/>}
   </section>;
 }
 
@@ -233,6 +231,7 @@ export function Online() {
   }
 
   const match = room?.match;
+  const finished = match?.phase === "finished";
   return <main className="online">
     <header>
       <h1>Tupilka онлайн</h1>
@@ -291,17 +290,18 @@ export function Online() {
       </section>
     </div>}
     {match && <>
+      {finished && <OnlineResult players={room.players} scores={match.scores} host={room.host} phrase={match.winner_phrase}/>}
       <section className="panel online-scores" aria-label="Счёт">
         {room.players.map(player=><div key={player.slot}>
           <span>{player.name}{player.slot===room.you ? " · ты" : ""}</span>
-          {match.answers && <span className={"round-award" + (match.awards[player.slot] ? " hit" : match.answers[player.slot] == null ? "" : " miss")}>
+          {!finished && match.answers && <span className={"round-award" + (match.awards[player.slot] ? " hit" : match.answers[player.slot] == null ? "" : " miss")}>
             {match.awards[player.slot] ? "Верно · +" + match.awards[player.slot]
               : match.answers[player.slot] == null ? "Время вышло" : "Неверно"}
           </span>}
           <strong>{match.scores[player.slot]}</strong>
         </div>)}
       </section>
-      <OnlineRound key={match.round} room={room} remaining={remaining} busy={busy} onAnswer={answer} onNext={next}/>
+      {!finished && <OnlineRound key={match.round} room={room} remaining={remaining} busy={busy} onAnswer={answer} onNext={next}/>}
     </>}
   </main>;
 }

@@ -250,8 +250,8 @@ summary { cursor: pointer; color: var(--accent); font-weight: 700; }
   position: relative;
   isolation: isolate;
   overflow: hidden;
-  margin-top: 1rem;
-  padding: clamp(1.2rem, 4vw, 2rem);
+  margin-bottom: 1rem;
+  padding: clamp(2.5rem, 9vw, 5rem) clamp(1.2rem, 4vw, 2rem);
   border: 1px solid var(--tint-border);
   border-radius: 1rem;
   background: linear-gradient(120deg, var(--field), #fff5e3);
