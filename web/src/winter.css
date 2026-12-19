@@ -46,13 +46,8 @@
 :root[data-theme=winter] {
   --page: #103748;
   --surface: #fbffff;
-  --field: #f6f3fc;
   --line: #c4dfdf;
-  --accent: #6545be;
-  --accent-hover: #4f33a0;
   --muted: #3a5660;
-  --tint: #eee9ff;
-  --tint-border: #ddd4ef;
   color: #143747;
   min-height: 100%;
   background:
@@ -76,16 +71,6 @@
 [data-theme=winter] .panel { box-shadow: 0 8px 26px #00233529; }
 [data-theme=winter] .topic-option:has(input:checked) { background: #e3f7ef; border-color: #107463; }
 [data-theme=winter] .topic-option:has(input:checked) .topic-count { background: #136653; color: white; }
-[data-theme=winter] .left, [data-theme=winter] .online-round {
-  --player: #4f33a0;
-  --player-border: #ddd4ef;
-  --player-field: #eee9ff;
-}
-[data-theme=winter] .right {
-  --player: #963363;
-  --player-border: #eccee1;
-  --player-field: #fcedf5;
-}
 [data-theme=winter] .online-result {
   background: radial-gradient(ellipse at 50% 24%, #ffebbc, transparent 60%), #e0f6f6;
   border-color: #97d8d6;
