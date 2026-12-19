@@ -177,6 +177,12 @@ dd { margin: 0 0 .65rem; overflow-wrap: anywhere; }
 .gamepad-hint { text-align: center; font-size: .85rem; }
 kbd { padding: 0 .34rem; border-radius: .3rem; background: #fff; color: var(--player); font-size: .87rem; }
 .next { display: block; margin: 1.12rem auto; }
+button.next, .review-count {
+  color: #4f33a0;
+  background: #eee9ff;
+  border: 1px solid #ddd4ef;
+}
+button.next:hover:not(:disabled) { background: #e1d8fc; }
 .history { margin-top: 1.2rem; }
 .result { text-align: center; }
 @media (max-width: 480px) {
@@ -226,7 +232,7 @@ summary { cursor: pointer; color: var(--accent); font-weight: 700; }
 .review-row .points { text-align: center; background: #eef0f6; color: #565268; border-radius: 2rem;
   padding: .3rem .6rem; min-width: 4.1rem; font-variant-numeric: tabular-nums; }
 .review-row .points.hit { color: #14583e; background: #dff6e9; }
-.review-count { text-align: center; color: var(--accent); background: var(--field);
+.review-count { text-align: center;
   border-radius: .8rem; padding: .7rem; font-weight: 700; font-variant-numeric: tabular-nums; margin: 1rem 0 0; }
 @media (max-width: 520px) {
   .review-row { grid-template-columns: minmax(0, 1fr) auto; gap: .25rem .5rem; }

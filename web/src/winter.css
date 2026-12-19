@@ -12,13 +12,13 @@
   gap: .55rem;
   padding: .4rem .8rem;
   min-height: 44px;
-  border: 1px solid var(--tint-border);
+  border: 1px solid #c5b5ee;
   border-radius: 2rem;
-  background: var(--surface);
-  color: var(--accent);
+  background: white;
+  color: #4f33a0;
   font-size: .9rem;
 }
-.theme-switch:hover:not(:disabled) { background: var(--tint); }
+.theme-switch:hover:not(:disabled) { background: #eee9ff; }
 .theme-switch:focus-visible { outline: 3px solid #e6922b; }
 .theme-track {
   display: flex;
@@ -37,7 +37,7 @@
   border-radius: 50%;
   box-shadow: 0 1px 3px #1624434a;
 }
-.theme-switch[aria-checked=true] .theme-track { background: #ac303c; }
+.theme-switch[aria-checked=true] .theme-track { background: #8064ca; }
 .theme-switch[aria-checked=true] .theme-track::after { transform: translateX(16px); }
 @media (prefers-reduced-motion: no-preference) {
   .theme-track::after { transition: transform .18s ease; }
@@ -46,13 +46,13 @@
 :root[data-theme=winter] {
   --page: #103748;
   --surface: #fbffff;
-  --field: #eaf6f6;
+  --field: #f6f3fc;
   --line: #c4dfdf;
-  --accent: #a32039;
-  --accent-hover: #84122c;
+  --accent: #6545be;
+  --accent-hover: #4f33a0;
   --muted: #3a5660;
-  --tint: #fce7e7;
-  --tint-border: #b6d6d9;
+  --tint: #eee9ff;
+  --tint-border: #ddd4ef;
   color: #143747;
   min-height: 100%;
   background:
@@ -76,17 +76,22 @@
 [data-theme=winter] .panel { box-shadow: 0 8px 26px #00233529; }
 [data-theme=winter] .topic-option:has(input:checked) { background: #e3f7ef; border-color: #107463; }
 [data-theme=winter] .topic-option:has(input:checked) .topic-count { background: #136653; color: white; }
-[data-theme=winter] .online-round {
-  --player: #115c59;
-  --player-border: #afd6d4;
-  --player-field: #eaf7f5;
+[data-theme=winter] .left, [data-theme=winter] .online-round {
+  --player: #4f33a0;
+  --player-border: #ddd4ef;
+  --player-field: #eee9ff;
+}
+[data-theme=winter] .right {
+  --player: #963363;
+  --player-border: #eccee1;
+  --player-field: #fcedf5;
 }
 [data-theme=winter] .online-result {
   background: radial-gradient(ellipse at 50% 24%, #ffebbc, transparent 60%), #e0f6f6;
   border-color: #97d8d6;
 }
 [data-theme=winter] .online-result h1, [data-theme=winter] .online-result h2,
-[data-theme=winter] .victory-scores strong { color: #9c2338; }
+[data-theme=winter] .victory-scores strong { color: var(--accent); }
 [data-theme=winter] .victory-scores { background: var(--surface); }
 [data-theme=winter] .clock { accent-color: #ecb955; }
 @media (max-width: 900px) {
