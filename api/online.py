@@ -1,5 +1,6 @@
 from hashlib import sha256
 from hmac import compare_digest
+from random import choice
 from typing import Annotated
 
 from fastapi import APIRouter, Depends, HTTPException, Response
@@ -15,6 +16,23 @@ from questions import deck
 router = APIRouter(prefix="/api/online", tags=["online"])
 bearer = HTTPBearer(auto_error=False)
 ROOM_SLOTS = (*PLAYER_SLOTS, "fifth", "sixth", "seventh", "eighth")
+WINNER_PHRASES = (
+    "охуеть, как ты хорош. У соперников был только один шанс на победу: если бы ты не смог нажать на пригласительную ссылку.",
+    "Вассерман посмотрел счёт и снял жилет. Сказал, что ему пора.",
+    "ты просто охуенный. Умнее тебя никого нет. Шелдон Купер курит в сторонке.",
+    "ты набрал столько очков, что Википедия попросила пощады.",
+    "Google открыл новую вкладку и задал вопрос тебе.",
+    "пока остальные думали, ты уже мысленно праздновал победу. И, сука, заслуженно.",
+    "остальные пришли на викторину. Ты пришёл за первым местом. Вопросы были формальностью.",
+    "таймер щёлкал, как часы в пустой комнате. На экране было четыре варианта. Трём оставалось только ждать, пока ты нажмёшь на правильный.",
+    "соперники надеялись на лёгкие вопросы. В итоге лёгкой оказалась только твоя победа.",
+    "тебе бы на „Что? Где? Когда?“. Зрителям хотя бы иногда надо давать шанс.",
+    "за окном шёл дождь. В комнате шёл матч. Матч закончился раньше. Ты даже не вспотел.",
+    "таймер отсчитывал последние секунды. Соперники ещё верили в чудо. Чуду сегодня, сука, не повезло.",
+    "на табло горело твоё имя. Кто-то сказал, что тебе повезло. Конечно, блядь. Целый матч подряд.",
+    "последний вопрос висел на экране, как улика на доске. Пока остальные искали зацепку, ты уже закрыл дело.",
+    "с последним щелчком таймера в комнате стало тихо. За окном город продолжал жить как ни в чём не бывало. Ему ещё никто не сказал, кто здесь главный.",
+)
 SCHEMA = """
     CREATE TABLE IF NOT EXISTS online_rooms (
         id uuid PRIMARY KEY,
@@ -97,6 +115,10 @@ def topic_picks(state):
 
 def view(room_id, state, slot, now):
     picks = topic_picks(state)
+    match = state["match"]
+    result = view_match(room_id, match, now) if match else None
+    if match and match["phase"] == "finished":
+        result["winner_phrase"] = match.get("winner_phrase") or WINNER_PHRASES[room_id.int % len(WINNER_PHRASES)]
     return {
         "id": room_id, "you": slot, "host": slot == PLAYER_SLOTS[0],
         "capacity": len(ROOM_SLOTS),
@@ -105,7 +127,7 @@ def view(room_id, state, slot, now):
         "topic_picks": picks,
         "players": [{"slot": key, "name": state["members"][key]["name"]}
                     for key in ROOM_SLOTS if key in state["members"]],
-        "match": view_match(room_id, state["match"], now) if state["match"] else None,
+        "match": result,
     }
 
 
@@ -201,6 +223,7 @@ def start(room_id: UUID4, payload: Settings, token: Token):
             questions = deck(connection, categories, payload.question_count)
             state["match"] = new_match(names, questions, payload.seconds, utcnow(),
                                        review_seconds=payload.review_seconds, lead_seconds=2)
+            state["match"]["winner_phrase"] = choice(WINNER_PHRASES)
             save(connection, room_id, state)
     return view(room_id, state, slot, utcnow())
 

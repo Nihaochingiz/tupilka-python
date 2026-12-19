@@ -48,7 +48,7 @@ function OnlineRound({room, remaining, busy, onAnswer, onNext}) {
       : host ? <button className="next" disabled={busy} onClick={onNext}>
         {round === total ? "Итоги матча" : "Следующий раунд"}
       </button> : <p>Ждём решения ведущего…</p>)}
-    {finished && <OnlineResult players={room.players} scores={match.scores} host={host}/>}
+    {finished && <OnlineResult players={room.players} scores={match.scores} host={host} phrase={match.winner_phrase}/>}
   </section>;
 }
 
@@ -306,7 +306,7 @@ export function Online() {
   </main>;
 }
 
-function OnlineResult({players,scores,host}) {
+function OnlineResult({players,scores,host,phrase}) {
   const best = Math.max(...Object.values(scores));
   const winners = players.filter(player=>scores[player.slot]===best).map(player=>player.name);
   const tie = winners.length > 1;
@@ -315,7 +315,7 @@ function OnlineResult({players,scores,host}) {
     <div className="online-result-content">
       <p>{tie ? "Ничья" : "Победитель"}</p>
       <h2>{winners.join(", ")}</h2>
-      {!tie && <p>Ты просто охуенный! Умнее тебя никого нет. Вассерман курит в сторонке.</p>}
+      {!tie && phrase && <p>{winners[0]}, {phrase}</p>}
       {host && <a href="/online">Создать новую комнату</a>}
     </div>
   </section>;
