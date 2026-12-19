@@ -44,51 +44,49 @@
 }
 
 :root[data-theme=winter] {
-  --page: #103748;
-  --surface: #fbffff;
-  --field: #eaf6f6;
-  --line: #c4dfdf;
-  --accent: #a32039;
-  --accent-hover: #84122c;
-  --muted: #3a5660;
-  --tint: #fce7e7;
-  --tint-border: #b6d6d9;
-  color: #143747;
+  --page: #fff;
+  --surface: #fff;
+  --field: #fff8f8;
+  --line: #efdcdf;
+  --accent: #c41632;
+  --accent-hover: #9c0f27;
+  --muted: #614f55;
+  --tint: #ffedef;
+  --tint-border: #e8cdd1;
+  color: #34242b;
   min-height: 100%;
   background:
-    radial-gradient(circle at 22px 27px, #d8f6ff80 1px, transparent 1.6px) 0 0/83px 97px,
-    radial-gradient(circle at 10px 12px, #bbf7ec70 1.5px, transparent 2px) 0 0/157px 131px,
-    linear-gradient(#103748, #115361 70vh, #103748) var(--page);
+    radial-gradient(circle at 22px 27px, #d62a422b 1px, transparent 1.6px) 0 0/83px 97px,
+    radial-gradient(circle at 10px 12px, #cd112a20 1.5px, transparent 2px) 0 0/157px 131px,
+    var(--page);
 }
 [data-theme=winter] header {
-  background: url("./winter.svg") no-repeat right bottom / auto 100%,
-    linear-gradient(110deg, #08293d 12%, #135b6b 70%, #277f82);
-  border-color: #77bec4;
-  color: white;
+  background: url("./winter.svg") no-repeat right bottom / 46% auto,
+    linear-gradient(110deg, white 48%, #fff5f5 73%, #ffe1e3);
   padding-right: 44%;
-  background-size: 46% auto, cover;
 }
 [data-theme=winter] header h1 { font-size: clamp(2rem, 5vw, 3.7rem); }
-[data-theme=winter] header h1, [data-theme=winter] header p,
-[data-theme=winter] main > .prompt, [data-theme=winter] main > .prompt p,
-[data-theme=winter] main > .gamepad-hint, [data-theme=winter] main > p:not(.error) { color: white; }
-[data-theme=winter] header a { color: #ffe1a0; }
-[data-theme=winter] .panel { box-shadow: 0 8px 26px #00233529; }
-[data-theme=winter] .topic-option:has(input:checked) { background: #e3f7ef; border-color: #107463; }
-[data-theme=winter] .topic-option:has(input:checked) .topic-count { background: #136653; color: white; }
-[data-theme=winter] .online-round {
-  --player: #115c59;
-  --player-border: #afd6d4;
-  --player-field: #eaf7f5;
+[data-theme=winter] :is(header, .panel, .online-result) {
+  border-color: var(--line);
+  box-shadow: 0 6px 24px #8f16200d;
 }
+[data-theme=winter] .topic-option:has(input:checked) { background: var(--tint); border-color: var(--accent); }
+[data-theme=winter] .topic-option:has(input:checked) .topic-count { background: var(--accent); color: white; }
+[data-theme=winter] :is(.online-round, .player) {
+  --player: var(--accent);
+  --player-border: var(--tint-border);
+  --player-field: white;
+}
+[data-theme=winter] .choice:hover:not(:disabled) { background: var(--tint); }
 [data-theme=winter] .online-result {
-  background: radial-gradient(ellipse at 50% 24%, #ffebbc, transparent 60%), #e0f6f6;
-  border-color: #97d8d6;
+  background: radial-gradient(ellipse at 50% 24%, #fff1d4, transparent 56%), white;
 }
-[data-theme=winter] .online-result h1, [data-theme=winter] .online-result h2,
-[data-theme=winter] .victory-scores strong { color: #9c2338; }
-[data-theme=winter] .victory-scores { background: var(--surface); }
-[data-theme=winter] .clock { accent-color: #ecb955; }
+[data-theme=winter] :is(.online-result h1, .victory-name, .victory-label, .victory-medal, .victory-scores strong) {
+  color: var(--accent);
+}
+[data-theme=winter] .victory-label { border-color: var(--tint-border); }
+[data-theme=winter] .victory-action { background: var(--accent); }
+[data-theme=winter] .victory-action:hover { background: var(--accent-hover); }
 @media (max-width: 900px) {
   [data-theme=winter] header { background-size: 45% auto, cover; }
 }

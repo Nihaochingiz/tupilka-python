@@ -11,7 +11,7 @@ export function ThemeSwitch() {
   const [winter, setWinter] = useState(readTheme);
   useEffect(() => {
     document.documentElement.dataset.theme = winter ? "winter" : "classic";
-    document.querySelector('meta[name="theme-color"]')?.setAttribute("content", winter ? "#103748" : "#f2f6ff");
+    document.querySelector('meta[name="theme-color"]')?.setAttribute("content", winter ? "#ffffff" : "#f2f6ff");
   }, [winter]);
   useEffect(() => {
     function sync(event) {
