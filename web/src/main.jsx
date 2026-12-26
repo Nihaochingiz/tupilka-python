@@ -1,3 +1,4 @@
+import { Standings } from "./Standings";
 import { Review } from "./Review";
 import React, { useCallback, useEffect, useRef, useState } from "react";
 import { createRoot } from "react-dom/client";
@@ -228,7 +229,7 @@ function App() {
       </form>
     </section> : match.phase==="finished" ? <section className="panel result">
       <h2>{winner(match.names,match.scores)}</h2>
-      <p>{scoreLine(match.names,match.scores)}</p>
+      <Standings players={activeSlots(match.names).map(slot=>({slot,name:match.names[slot]}))} scores={match.scores}/>
       <button onClick={reset}>Сыграть ещё</button>
     </section> : <>
       <section className="prompt">

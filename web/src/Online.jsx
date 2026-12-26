@@ -1,4 +1,6 @@
 import React, { useCallback, useEffect, useRef, useState } from "react";
+import { Review } from "./Review";
+import { Standings } from "./Standings";
 import { api } from "./api";
 import { matchLength, TopicPicker } from "./TopicPicker";
 
@@ -16,30 +18,27 @@ function inviteLink(tunnel, room) {
     : "";
 }
 
-function OnlineRound({room, remaining, busy, onAnswer, onNext}) {
+function OnlineRound({topic,room, remaining, busy, onAnswer, onNext}) {
   const {match, you, host} = room;
   const {question, phase, round, total, seconds} = match;
   const review = phase === "review";
-  const revealed = review;
-  const preparing = !revealed && remaining > seconds;
+
+  const preparing = !review && remaining > seconds;
   const answered = match.answered[you];
   return <section className="panel online-round">
     <div className="prompt">
-      <p>Раунд {round} из {total}</p>
-      <h2>{preparing ? "Приготовьтесь · " + (remaining - seconds) : question.prompt}</h2>
-      {!revealed && !preparing && <><p>{remaining} с</p>
+      <p>Раунд {round} из {total}{topic && " — " + topic}</p>
+      <h2>{preparing ? "Приготовьтесь " + (remaining - seconds) : question.prompt}</h2>
+      {!review && !preparing && <><p>{remaining} с</p>
         <progress key={round} className="clock" max={seconds} value={remaining}/></>}
     </div>
-    {!preparing && <>
-      <p className="online-answer-status" role="status">{!revealed && (answered ? "Ответ принят. Ждём остальных…" : "Выбери ответ")}</p>
+    {review && <Review match={match} you={you}/>}
+    {!preparing && !review && <>
+      <p className="online-answer-status" role="status">{answered ? "Ответ принят. Ждём остальных…" : "Выбери ответ"}</p>
       <div className="online-answers">
-        {question.choices.map((choice,index)=>{
-          const correct = revealed && index === question.correct;
-          const wrong = revealed && !correct && index === match.answers[you];
-          return <button key={index} className={"choice" + (correct ? " correct" : wrong ? " wrong" : "")}
-            disabled={busy || revealed || answered || remaining === 0}
-            onClick={()=>onAnswer(index)}><kbd>{index+1}</kbd>{choice}{correct && " · Верный ответ"}</button>;
-        })}
+        {question.choices.map((choice,index)=>
+          <button key={index} className="choice" disabled={busy || answered || remaining === 0}
+            onClick={()=>onAnswer(index)}><kbd>{index+1}</kbd>{choice}</button>)}
       </div>
     </>}
     {review && (match.review_remaining_ms != null
@@ -68,8 +67,8 @@ export function Online() {
   const [settings,setSettings] = useState(null);
   const selected = room?.categories ?? [];
   const topicPicks = room?.topic_picks ?? {};
-  const ownTopics = selected.filter(topic=>topicPicks[topic]?.includes(room.you));
-  const pickedBy = new Map(selected.map(topic=>[topic,
+  const ownTopics = Object.keys(topicPicks).filter(topic=>topicPicks[topic]?.includes(room.you));
+  const pickedBy = new Map(Object.keys(topicPicks).map(topic=>[topic,
     room.players.filter(player=>topicPicks[topic]?.includes(player.slot)).map(player=>player.name)]));
   const [seconds,setSeconds] = useState("20");
   const [reviewSeconds,setReviewSeconds] = useState("10");
@@ -106,10 +105,10 @@ export function Online() {
     if (!hostedOnline && supplied && inviteLink(supplied,"")) sessionStorage.setItem("tupilka-tunnel",supplied);
   },[]);
 
-  const inLobby = Boolean(room && !room.match);
+  const hasRoom = Boolean(room);
   useEffect(()=>{
-    if (inLobby && !settings) api("/quiz").then(setSettings).catch(e=>setMessage(e.message));
-  },[inLobby,settings]);
+    if (hasRoom && !settings) api("/quiz").then(setSettings).catch(e=>setMessage(e.message));
+  },[hasRoom,settings]);
 
   useEffect(()=>{
     if (!identity) return;
@@ -122,7 +121,7 @@ export function Online() {
         if (!active) return;
         accept(data);
         setConnection("");
-        later(data.match?.phase === "finished" ? 3500 : data.match?.starts_in_ms ? 250 : 700);
+        later(data.match?.phase === "finished" ? 3500 : data.match?.phase === "playing" ? 350 : 700);
       } catch (error) {
         if (!active) return;
         if (error.status === 401 || error.status === 404) {
@@ -290,22 +289,25 @@ export function Online() {
           <TopicPicker topics={settings?.categories ?? []} selected={ownTopics} onToggle={toggle} pickedBy={pickedBy}
             length={room.host ? length : null} requested={requestedLength} onLengthChange={setRequestedLength}
             topicsDisabled={busy}/>
+          <div className="match-topics" role="status">
+            <strong>Темы матча</strong>
+            <div>{selected.map(id=>settings?.categories.find(t=>t.id===id)?.name ?? id).join(", ") || "Ведущий ещё не выбрал темы"}</div>
+          </div>
           {room.host && <button disabled={busy || !length.valid || room.players.length<2}>Начать матч</button>}
         </form>
       </section>
     </div>}
     {match && <>
-      <section className="panel online-scores" aria-label="Счёт">
+      {match.phase==="playing" && <section className="panel online-scores" aria-label="Счёт">
         {room.players.map(player=><div key={player.slot}>
           <span>{player.name}{player.slot===room.you ? " · ты" : ""}</span>
-          {match.answers && <span className={"round-award" + (match.awards[player.slot] ? " hit" : match.answers[player.slot] == null ? "" : " miss")}>
-            {match.awards[player.slot] ? "Верно · +" + match.awards[player.slot]
-              : match.answers[player.slot] == null ? "Время вышло" : "Неверно"}
-          </span>}
+          <span role="status" className={"round-award" + (match.answered[player.slot] ? " hit" : "")}>
+            {match.answered[player.slot] ? "✓ Ответил" : "Ждём ответ"}
+          </span>
           <strong>{match.scores[player.slot]}</strong>
         </div>)}
-      </section>
-      <OnlineRound key={match.round} room={room} remaining={remaining} busy={busy} onAnswer={answer} onNext={next}/>
+      </section>}
+      <OnlineRound topic={settings?.categories.find(t=>t.id===match.question.category)?.name} key={match.round} room={room} remaining={remaining} busy={busy} onAnswer={answer} onNext={next}/>
     </>}
   </main>;
 }
@@ -341,11 +343,7 @@ function OnlineResult({players,scores,host,phrase}) {
     </section>
     <section className="panel victory-scores" aria-labelledby="final-scores">
       <h2 id="final-scores">Итоговый счёт</h2>
-      <ol>
-        {standings.map(player=><li key={player.slot} className={scores[player.slot]===best ? "leader" : undefined}>
-          <span>{player.name}</span><strong>{scores[player.slot]}</strong>
-        </li>)}
-      </ol>
+      <Standings players={standings} scores={scores}/>
       {host && <a className="victory-action" href="/online">Создать новую комнату</a>}
     </section>
   </>;

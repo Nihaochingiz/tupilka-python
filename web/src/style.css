@@ -356,27 +356,14 @@ summary { cursor: pointer; color: var(--accent); font-weight: 700; }
   .victory-confetti span { animation: none; }
 }
 .victory-scores { margin-top: 1.2rem; }
-.victory-scores ol {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, 12rem), 1fr));
-  gap: .55rem;
-  margin: 0;
-  padding: 0;
-  list-style: none;
-}
-.victory-scores li {
-  display: flex;
-  justify-content: space-between;
-  align-items: baseline;
-  gap: .6rem;
-  padding: .55rem .85rem;
-  border: 1px solid transparent;
-  border-radius: .75rem;
-  background: var(--field);
-  overflow-wrap: anywhere;
-}
-.victory-scores li.leader { background: #fff6db; border-color: #efda9c; }
-.victory-scores strong { color: #43218c; font-size: 1.15rem; }
+.standings { width: 100%; border-collapse: collapse; margin: 1rem 0; text-align: left; font-variant-numeric: tabular-nums; }
+.standings th, .standings td { padding: .65rem .5rem; border-bottom: 1px solid var(--line); }
+.standings th[scope=row] { overflow-wrap: anywhere; }
+.standings tr > :first-child { width: 4rem; text-align: center; }
+.standings tr > :last-child { text-align: right; font-weight: 750; }
+.standings thead { color: var(--muted); font-size: .88rem; }
+.standings .leader { background: #eee9ff; color: #4f33a0; }
+.match-topics { background: var(--field); padding: .8rem; border-radius: .75rem; overflow-wrap: anywhere; }
 .victory-action {
   display: inline-block;
   margin-top: 1rem;

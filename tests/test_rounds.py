@@ -7,7 +7,7 @@ from pydantic import ValidationError
 
 from game import expire, new_match, record_answer, utcnow, view_match
 from main import MatchInput
-from online import Settings
+from online import Settings, match_topics
 from questions import QUESTION_BANK, THEMES, deck
 
 
@@ -24,6 +24,28 @@ class RoundTests(unittest.TestCase):
                 self.assertEqual(len(set(choices)), 4)
                 self.assertNotIn(prompt, prompts)
                 prompts.add(prompt)
+
+    def test_bank(self):
+        self.assertEqual(set(QUESTION_BANK), set(THEMES))
+        prompts = set()
+        for topic, rows in QUESTION_BANK.items():
+            for prompt, *choices in rows:
+                self.assertTrue(prompt.strip(), topic)
+                self.assertNotIn(prompt.casefold(), prompts)
+                prompts.add(prompt.casefold())
+                self.assertEqual(len(choices), 4)
+                self.assertEqual(len(set(choices)), 4)
+                self.assertTrue(all(c.strip() for c in choices))
+        self.assertEqual(len(prompts), 956)
+
+    def test_holiday_selection(self):
+        state = {"topic_picks": {"tv_ads": ["fifth"], "history": ["sixth"],
+                 "new_year": ["fourth", "fifth", "left"], "christmas": ["fourth", "left"],
+                 "world_food": ["fifth"]}}
+        self.assertEqual(set(match_topics(state)), {"new_year", "christmas"})
+        state["topic_picks"]["new_year"].remove("left")
+        self.assertEqual(match_topics(state), ["christmas"])
+        self.assertFalse(match_topics({"topic_picks": {"history": ["right"]}}))
 
     def test_limit(self):
         for model, extra in [(Settings, {}), (MatchInput, {"players": ["A"]})]:
@@ -51,6 +73,10 @@ class RoundTests(unittest.TestCase):
             self.assertFalse(record_answer(state, "left", 0, now))
             now += timedelta(seconds=2)
             self.assertTrue(record_answer(state, "left", 0, now))
+            waiting = view_match("test", state, now)
+            self.assertEqual(waiting["answered"], {"left": True, "right": False})
+            self.assertIsNone(waiting["answers"])
+            self.assertNotIn("correct", waiting["question"])
             self.assertFalse(record_answer(state, "left", 1, now))
             self.assertEqual(state["phase"], "playing")
             if number % 2:

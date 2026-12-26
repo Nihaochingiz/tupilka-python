@@ -113,6 +113,10 @@ def topic_picks(state):
     return {category: [PLAYER_SLOTS[0]] for category in state.get("categories", []) if category != "it_basics"}
 
 
+def match_topics(state):
+    return [topic for topic, voters in topic_picks(state).items() if PLAYER_SLOTS[0] in voters]
+
+
 def view(room_id, state, slot, now):
     picks = topic_picks(state)
     match = state["match"]
@@ -123,7 +127,7 @@ def view(room_id, state, slot, now):
         "id": room_id, "you": slot, "host": slot == PLAYER_SLOTS[0],
         "capacity": len(ROOM_SLOTS),
         "revision": state.get("revision", 0),
-        "categories": list(picks),
+        "categories": match_topics(state),
         "topic_picks": picks,
         "players": [{"slot": key, "name": state["members"][key]["name"]}
                     for key in ROOM_SLOTS if key in state["members"]],
@@ -217,7 +221,7 @@ def start(room_id: UUID4, payload: Settings, token: Token):
             names = {key: member["name"] for key, member in state["members"].items()}
             if len(names) < 2:
                 raise HTTPException(409, "Дождитесь хотя бы одного друга")
-            categories = list(topic_picks(state)) if "topic_picks" in state or "categories" in state else payload.categories
+            categories = match_topics(state)
             if set(categories) != set(payload.categories):
                 raise HTTPException(409, "Темы изменились. Проверьте выбор и запустите матч снова.")
             questions = deck(connection, categories, payload.question_count)

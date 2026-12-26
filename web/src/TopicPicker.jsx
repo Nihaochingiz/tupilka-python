@@ -12,7 +12,7 @@ export function matchLength(settings, selected, requested) {
 export function TopicPicker({topics, selected, onToggle, length, requested, onLengthChange, topicsDisabled = false, pickedBy}) {
   return <><fieldset className="topics">
     <legend>Темы матча</legend>
-    <p className="topics-hint">{pickedBy ? "Отметьте свои темы. В матч попадёт выбор всех игроков." : "Выберите одну или несколько тем."}</p>
+    <p className="topics-hint">{pickedBy ? "Игроки предлагают темы. В матч попадут только темы с отметкой ведущего." : "Выберите одну или несколько тем."}</p>
     <div className="topic-options">
       {topics.map(topic => <label className="topic-option" key={topic.id}>
         <input type="checkbox" disabled={topicsDisabled} checked={selected.includes(topic.id)} onChange={() => onToggle(topic.id)}/>
