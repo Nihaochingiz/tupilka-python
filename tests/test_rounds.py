@@ -36,7 +36,7 @@ class RoundTests(unittest.TestCase):
                 self.assertEqual(len(choices), 4)
                 self.assertEqual(len(set(choices)), 4)
                 self.assertTrue(all(c.strip() for c in choices))
-        self.assertEqual(len(prompts), 956)
+        self.assertEqual(len(prompts), 986)
 
     def test_holiday_selection(self):
         state = {"topic_picks": {"tv_ads": ["fifth"], "history": ["sixth"],
